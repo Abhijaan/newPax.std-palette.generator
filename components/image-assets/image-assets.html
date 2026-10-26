@@ -29,6 +29,81 @@
  </div>
  <!-- Android source and output controls. -->
  <section class="asset-platform-panel active" id="androidAssetsPanel" role="tabpanel">
+  <section class="panel png-vectorizer" aria-labelledby="pngVectorizerTitle">
+   <div class="png-vectorizer-heading">
+    <div>
+     <div class="eyebrow">LOCAL VECTORIZATION</div>
+     <h3 id="pngVectorizerTitle">Convert PNG to SVG</h3>
+     <p>Trace logos, icons, and flat artwork into editable vector paths. Your image stays in this browser.</p>
+    </div>
+    <label class="asset-dropzone png-vectorizer-dropzone" for="pngVectorizerFile">
+     <span class="material-symbols-rounded asset-upload-icon">upload_file</span>
+     <strong>Choose a PNG image</strong>
+     <span>or drop it here</span>
+     <small>PNG format · local processing</small>
+    </label>
+    <input accept="image/png,.png" hidden id="pngVectorizerFile" type="file" />
+   </div>
+   <div class="png-vectorizer-workspace">
+    <div class="png-vectorizer-controls">
+     <label class="fieldlabel" for="pngVectorizerPreset">Artwork type</label>
+     <select class="asset-select" id="pngVectorizerPreset">
+      <option value="auto">Auto detect</option>
+      <option value="logo">Logo or icon</option>
+      <option value="lineart">Line art</option>
+      <option value="illustration">Flat illustration</option>
+      <option value="text">Text-heavy artwork</option>
+     </select>
+     <label class="fieldlabel png-vectorizer-range-label" for="pngVectorizerSmoothness">
+      <span>Smoothness</span><strong id="pngVectorizerSmoothnessValue">Balanced</strong>
+     </label>
+     <input class="asset-range" id="pngVectorizerSmoothness" type="range" min="0" max="100" value="50" />
+     <div class="asset-range-labels"><span>Keep detail</span><span>Smoother paths</span></div>
+     <label class="fieldlabel png-vectorizer-range-label" for="pngVectorizerColors">
+      <span>Maximum colors</span><strong id="pngVectorizerColorsValue">8</strong>
+     </label>
+     <input class="asset-range" id="pngVectorizerColors" type="range" min="2" max="32" value="8" />
+     <label class="asset-check png-vectorizer-check">
+      <input id="pngVectorizerRecognizeShapes" type="checkbox" checked />
+      <span><strong>Replace simple shapes</strong><small>Use circle, ellipse, or rectangle elements when a path match is confident.</small></span>
+     </label>
+     <label class="asset-check png-vectorizer-check">
+      <input id="pngVectorizerPaletteLock" type="checkbox" />
+      <span><strong>Use one brand color</strong><small>Make a single-color trace in the selected color.</small></span>
+     </label>
+     <div class="png-vectorizer-color-row" id="pngVectorizerPaletteControls" hidden>
+      <input aria-label="Brand palette color" id="pngVectorizerPaletteColor" type="color" value="#6B5CFF" />
+      <span id="pngVectorizerPaletteHex">#6B5CFF</span>
+     </div>
+     <button class="btn primary png-vectorizer-run" disabled id="pngVectorizerRun" type="button">Trace image</button>
+     <button class="btn png-vectorizer-run" disabled id="pngVectorizerOcr" type="button">Detect text and style</button>
+     <p class="asset-footnote png-vectorizer-note">OCR can suggest text, serif, bold, and italic traits. It cannot prove the original font family. The SVG trace currently keeps text as outlines.</p>
+     <p class="asset-footnote png-vectorizer-note">Processing preserves the source aspect ratio up to a 4096 px longest edge. Low-resolution sources remain information-limited; this version does not invent detail with AI upscaling.</p>
+     <div aria-live="polite" class="asset-message" id="pngVectorizerStatus" role="status">Choose a PNG to begin.</div>
+     <div aria-live="polite" class="png-vectorizer-ocr-results" hidden id="pngVectorizerOcrResults"></div>
+     <div aria-live="polite" class="asset-message" id="pngVectorizerOcrStatus" role="status"></div>
+    </div>
+    <div class="png-vectorizer-results">
+     <div class="png-vectorizer-previews">
+      <figure>
+       <figcaption>Original PNG</figcaption>
+       <div class="png-vectorizer-preview checkerboard" id="pngVectorizerOriginalPreview"><span>Choose an image</span></div>
+      </figure>
+      <figure>
+       <figcaption>Vector preview</figcaption>
+       <div class="png-vectorizer-preview checkerboard" id="pngVectorizerSvgPreview"><span>Trace to see the result</span></div>
+      </figure>
+     </div>
+     <div class="png-vectorizer-output-bar">
+      <span id="pngVectorizerStats">No SVG generated</span>
+      <div class="asset-actions">
+       <button class="btn" disabled id="pngVectorizerUseSvg" type="button">Use in Asset Studio</button>
+       <button class="btn primary" disabled id="pngVectorizerDownload" type="button">Download SVG</button>
+      </div>
+     </div>
+    </div>
+   </div>
+  </section>
   <section class="panel asset-import-panel">
    <div>
     <h3>

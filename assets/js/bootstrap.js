@@ -69,4 +69,5 @@ if (mobileHomeLoaded) await import('./app.js');
 if (imageAssetsLoaded) {
   await import('../../components/image-assets/image-assets.js');
   await import('../../components/image-assets/ios-assets.js');
+  await import('../../components/image-assets/png-to-svg.js');
 }
