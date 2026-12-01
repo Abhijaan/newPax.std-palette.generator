@@ -23,8 +23,9 @@ export const OUTPUTS = [
   {
     id: 'splash', platform: 'android', label: 'Splash icon',
     meta: s => `${s.background ? 240 : 288} dp · ${s.format.toUpperCase()}`,
-    defaults: { background: false, backgroundColor: '#FFFFFF', radius: 0, padding: 0, scale: 1, offsetX: 0, offsetY: 0, format: 'svg', resolution: 1, customSize: 576 },
-    formats: ['svg', 'png'],
+    defaults: { background: false, backgroundColor: '#FFFFFF', radius: 0, padding: 0, scale: 1, offsetX: 0, offsetY: 0, format: 'xml', resolution: 1, customSize: 576 },
+    // xml = Android Vector Drawable, svg = flattened Android-safe SVG.
+    formats: ['xml', 'svg', 'png'],
     canvas: s => { const side = s.background ? SPLASH.withBackground : SPLASH.plain; return { w: side, h: side }; },
     sizeLabel: s => s.background ? '240 × 240 dp · with icon background' : '288 × 288 dp · no icon background',
     contextLabel: 'Splash screen',
@@ -44,9 +45,9 @@ export const OUTPUTS = [
   },
   {
     id: 'notification', platform: 'android', label: 'Notification icon',
-    meta: s => `${s.monoColor === '#000000' ? 'Black' : 'White'} · 24 dp · ${s.format === 'svg' ? 'SVG' : 'PNG set'}`,
-    defaults: { background: false, backgroundColor: '#FFFFFF', padding: 0.08, scale: 1, offsetX: 0, offsetY: 0, format: 'png', monoColor: '#FFFFFF', threshold: 60, invert: false, roles: {}, erase: [], tolerance: 24, resourceName: 'ic_stat_notification' },
-    formats: ['png', 'svg'],
+    meta: s => `${s.monoColor === '#000000' ? 'Black' : 'White'} · 24 dp · ${{ xml: 'Vector XML', svg: 'SVG', png: 'PNG set' }[s.format]}`,
+    defaults: { background: false, backgroundColor: '#FFFFFF', padding: 0.08, scale: 1, offsetX: 0, offsetY: 0, monoColor: '#FFFFFF', threshold: 60, invert: false, roles: {}, erase: [], tolerance: 24, resourceName: 'ic_stat_notification', format: 'xml' },
+    formats: ['xml', 'png', 'svg'],
     canvas: () => ({ w: NOTIFICATION_DP, h: NOTIFICATION_DP }),
     sizeLabel: () => '24 × 24 dp · one colour on transparent',
     contextLabel: 'Status bar',

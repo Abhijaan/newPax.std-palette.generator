@@ -56,7 +56,7 @@ Tests cover the palette engine and exporters (unchanged), the Home preview colou
 4. Shapes are detected: outlines that fit a circle, ellipse or (rounded) rectangle are written as exact <circle>, <ellipse> and <rect> elements. Other outlines are fitted with straight lines between real corners and smooth curves only where they bend. A hole filled by a colour on top is not treated as a cut-out (a circle with a tick on it stays a circle); holes that show transparency stay cut out. Thin colour fringes along edges are dropped.
 5. A tidy-up pass makes near-horizontal and near-vertical edges exact and aligns edges that are almost level across the whole image (letter tops, baselines, stems).
 6. Simplify (closeness of fit), Corner sensitivity and Remove specks fine-tune the result. Drag across the comparison to check it; Outlines shows the curves.
-7. Change or hide any detected colour. Download SVG, copy the code, or send it straight to Image Studio as the client logo.
+7. Change or hide any detected colour. Download SVG (plain paths, imports into Android Studio), Download Android XML (a ready Vector Drawable for res/drawable/), copy the code, or send it straight to Image Studio as the client logo.
 
 **Export kit** (top right) downloads one zip with every palette file and every asset at its current settings, plus the welcome screen preview.
 
@@ -64,9 +64,9 @@ Tests cover the palette engine and exporters (unchanged), the Home preview colou
 
 | Output | Canvas | Export |
 | --- | --- | --- |
-| Splash icon | 288 × 288 dp, or 240 × 240 dp with icon background (safe circle 192 / 160 dp), optional rounded corners | SVG, or PNG at 1×–4× or custom |
+| Splash icon | 288 × 288 dp, or 240 × 240 dp with icon background (safe circle 192 / 160 dp), optional rounded corners | Vector Drawable XML (default), Android-safe SVG (plain paths), or PNG at 1×–4× or custom |
 | Brand icon + Welcome | 200 × 200 px | PNG at 1×–4× or custom; welcome screen as preview PNG |
-| Notification icon | 24 × 24 dp, one colour (white or black) on transparent | PNG set for drawable-mdpi to xxxhdpi (24 to 96 px, zipped), or SVG for handoff |
+| Notification icon | 24 × 24 dp, one colour (white or black) on transparent | Vector Drawable XML (default), plain-path SVG, or PNG set for drawable-mdpi to xxxhdpi (24 to 96 px, zipped) |
 | iOS App icon | 1024 × 1024 px, always opaque | PNG with no alpha channel (App Store requirement) |
 | iOS Icon sizes | Square | PNG or SVG per size in the list |
 | iOS Dynamic Island | width × 18 px | SVG or PNG |
@@ -123,6 +123,6 @@ docs/ARCHITECTURE.md            Design decisions and how to add features
 - "Find background" and the magic eraser are heuristics. Check edges before exporting.
 - Hiding or deleting shapes edits the logo's markup; it is not a full vector editor.
 - The Home preview screenshot uses the browser's HTML-in-SVG rendering. Chrome, Edge and Firefox support it; Safari may block it, in which case use a browser screenshot.
-- A generic SVG is not automatically a valid Android VectorDrawable. Test exports in the app project.
+- Splash vector exports are flattened to plain paths (no nested SVG, shapes, clips or images), which Android Studio and VectorDrawable support. A PNG logo cannot become a vector: use "Convert logo to vector" (or the PNG to SVG tab) first. Gradients become their first colour; text and masks are left out with a warning.
 - PNG to SVG traces flat colour regions. Gradients, shadows and photos come out as bands of flat colour.
-- The notification icon SVG uses a mask for cut-outs, which Android Studio's Vector Asset import does not support. Use the PNG set in the app.
+- Every SVG the app exports is one `<svg>` of plain `<path>` elements, which Android Studio's Vector Asset / Image Asset import accepts. The notification icon is rendered and traced back into paths with real holes, so its curves can differ very slightly from the preview.

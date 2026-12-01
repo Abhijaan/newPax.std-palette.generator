@@ -9,6 +9,8 @@ import { svgToCanvas } from '../core/snapshot.js';
 import { canvasToPng, readDataUrl } from '../core/files.js';
 import { encodeOpaquePng } from '../core/png.js';
 import { iosHomeSvg, notificationSvg, splashWindowSvg, welcomeScreenSvg } from './templates.js';
+import { flattenSvg, toCleanSvg, toVectorDrawable, VectorExportError } from './android-vector.js';
+import { analyse, buildSvg, PRESETS } from '../vector/vectorize.js';
 
 /** Corner radius in canvas units (`radius` is a % of the side; outputs opt in with roundCorners). */
 function cornerRadius(output, settings, side) {
@@ -68,6 +70,26 @@ function monoCanvas(source, settings) {
   return canvas;
 }
 
+/**
+ * The notification icon as plain paths. Its preview uses an SVG mask for
+ * cut-outs, which Android vectors do not support, so the finished icon is
+ * rendered large and traced back into clean outlines with real holes.
+ */
+async function monoVector(output, settings, art) {
+  const size = 960;
+  const scale = size / 24;
+  const canvas = await outputCanvas(output, settings, art, size);
+  const data = canvas.getContext('2d', { willReadFrequently: true }).getImageData(0, 0, size, size).data;
+  const analysis = analyse({ data, width: size, height: size }, { colours: 1, removeBackground: false, scale });
+  if (!analysis.colours.length) throw new VectorExportError('The icon is empty: every shape is cut out or hidden.');
+  // Units here are dp (24 per icon), so every 'pixel' threshold is set for a tiny canvas: keep thin strokes,
+  // fit closely and skip shape guessing (a 1 dp letter stroke must not become a rectangle).
+  const { svg } = buildSvg(analysis, { ...PRESETS.icon, scale, detail: 0.08, cornerWindowFactor: 0.15, minThickness: 0.05, specks: 0.01, shapes: false, tidySnap: 0.08 });
+  const flat = flattenSvg(svg);
+  for (const item of flat.items) if (item.fill) item.fill = { hex: settings.monoColor, alpha: 1 };
+  return flat;
+}
+
 /** The output as a PNG Blob. The iOS app icon is written without an alpha channel. */
 export async function outputPng(output, settings, art, pixelWidth) {
   const canvas = await outputCanvas(output, settings, art, pixelWidth);
@@ -80,11 +102,30 @@ export async function outputPng(output, settings, art, pixelWidth) {
 
 /** The files "Export this asset" downloads, honouring format, resolution and size list. */
 export async function exportFiles(output, settings, art) {
-  const svgFile = (name, pixelWidth) => ({ filename: name, blob: new Blob([outputSvg(output, settings, art, { forExport: true, pixelWidth })], { type: 'image/svg+xml' }) });
+  // Every SVG is flattened to one <svg> of plain paths (no nested <svg>), which Android Studio and Xcode accept.
+  const svgFile = (name, pixelWidth) => {
+    const raw = outputSvg(output, settings, art, { forExport: true, pixelWidth });
+    let text = raw;
+    try {
+      const { w, h } = output.canvas(settings);
+      text = toCleanSvg(flattenSvg(raw), pixelWidth || w, (pixelWidth || w) * h / w);
+    } catch (error) {
+      if (!(error instanceof VectorExportError)) throw error; // PNG logo: keep the embedded image (iOS only)
+    }
+    return { filename: name, blob: new Blob([text], { type: 'image/svg+xml' }) };
+  };
   switch (output.id) {
     case 'splash': {
       const side = output.canvas(settings).w;
-      if (settings.format === 'svg') return [svgFile('android-splash-icon.svg', side)];
+      if (settings.format === 'svg' || settings.format === 'xml') {
+        // Android only imports plain paths reliably: flatten everything first.
+        const flat = flattenSvg(outputSvg(output, settings, art, { forExport: true }));
+        const files = settings.format === 'xml'
+          ? [{ filename: 'android_splash_icon.xml', blob: new Blob([toVectorDrawable(flat, side, side)], { type: 'application/xml' }) }]
+          : [{ filename: 'android-splash-icon.svg', blob: new Blob([toCleanSvg(flat)], { type: 'image/svg+xml' }) }];
+        files.warnings = flat.warnings;
+        return files;
+      }
       const width = pngWidth(output, settings);
       return [{ filename: `android-splash-icon-${width}.png`, blob: await outputPng(output, settings, art, width) }];
     }
@@ -94,7 +135,12 @@ export async function exportFiles(output, settings, art) {
     }
     case 'notification': {
       const name = settings.resourceName || 'ic_stat_notification';
-      if (settings.format === 'svg') return [svgFile(`${name}.svg`, 24)];
+      if (settings.format === 'svg' || settings.format === 'xml') {
+        const flat = await monoVector(output, settings, art);
+        return settings.format === 'xml'
+          ? [{ filename: `${name}.xml`, blob: new Blob([toVectorDrawable(flat, 24, 24)], { type: 'application/xml' }) }]
+          : [{ filename: `${name}.svg`, blob: new Blob([toCleanSvg(flat)], { type: 'image/svg+xml' }) }];
+      }
       // One PNG per Android density, in res/drawable-* folders (downloaded together as a zip).
       return Promise.all(NOTIFICATION_DENSITIES.map(async ([density, factor]) => ({ filename: `drawable-${density}/${name}.png`, blob: await outputPng(output, settings, art, 24 * factor) })));
     }

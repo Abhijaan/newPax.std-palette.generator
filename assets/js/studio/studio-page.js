@@ -18,6 +18,9 @@ import { prepareSource, listLayers, deleteLayer, toggleLayerHidden, cleanSvg } f
 import { artworkSize, rasterizeArtwork } from './artwork.js';
 import { outputSvg, outputCanvas, outputPng, exportFiles, contextSvg } from './render.js';
 import { findBackgroundPoint } from './flood.js';
+import { VectorExportError } from './android-vector.js';
+import { traceImage } from '../vector/trace-image.js';
+import { PRESETS } from '../vector/vectorize.js';
 
 const STAGE_MAX = 440;
 const HEX = /^#[0-9a-f]{6}$/i;
@@ -589,7 +592,7 @@ function renderInspector() {
   }
 
   const exportParts = [];
-  const formatLabel = f => (output.mono && f === 'png' ? 'PNG set' : f.toUpperCase());
+  const formatLabel = f => (output.mono && f === 'png' ? 'PNG set' : f === 'xml' ? 'Vector XML' : f.toUpperCase());
   if (output.formats.length > 1) exportParts.push(chips(output.formats.map(f => [f, formatLabel(f)]), settings.format, v => setSetting('format', v, { inspector: true }), 'Format'));
   if (output.mono) {
     const nameInput = h('input', { class: 'hex-input', value: settings.resourceName, spellcheck: false, 'aria-label': 'Resource name' });
@@ -599,15 +602,27 @@ function renderInspector() {
       setSetting('resourceName', name);
     });
     exportParts.push(h('label', { class: 'num-field' }, h('span', {}, 'Resource name'), nameInput));
-    exportParts.push(h('p', { class: 'muted small' }, settings.format === 'svg'
-      ? '24 × 24 SVG for design handoff. Cut-outs use an SVG mask, which Android Studio\'s Vector Asset import does not support, so ship the PNG set in the app.'
-      : 'Zip with drawable-mdpi to drawable-xxxhdpi PNGs (24 to 96 px). Unzip into res/.'));
+    exportParts.push(h('p', { class: 'muted small' }, {
+      xml: 'Android Vector Drawable (24 dp). Put it in res/drawable/ and use it as the notification small icon.',
+      svg: '24 × 24 SVG of plain paths with real cut-outs. Android Studio\'s Vector Asset import accepts it.',
+      png: 'Zip with drawable-mdpi to drawable-xxxhdpi PNGs (24 to 96 px). Unzip into res/.'
+    }[settings.format]));
   }
   const showResolution = settings.format === 'png' && settings.resolution !== undefined;
   if (showResolution) {
     exportParts.push(chips([[1, '1×'], [2, '2×'], [3, '3×'], [4, '4×'], ['custom', 'Custom']], settings.resolution, v => setSetting('resolution', v, { inspector: true }), 'PNG resolution'));
     if (settings.resolution === 'custom') exportParts.push(numberField('Width', settings.customSize, v => setSetting('customSize', clamp(v, 1, 4096), { inspector: true }), 'px'));
     exportParts.push(h('p', { class: 'muted small' }, `PNG at ${pngWidth(output, settings)} px wide. The design canvas does not change.`));
+  }
+  if (output.id === 'splash' && settings.format !== 'png') {
+    exportParts.push(h('p', { class: 'muted small' }, settings.format === 'xml'
+      ? 'Android Vector Drawable. Put it in res/drawable/ and use it as the splash icon. No import step needed.'
+      : 'Plain paths only, so Android Studio\'s Vector Asset import accepts it.'));
+    if (art.kind === 'png') {
+      exportParts.push(h('div', { class: 'suggest' },
+        h('p', {}, 'Your logo is a PNG. Android vectors cannot contain images, so convert it to vector shapes first.'),
+        h('button', { type: 'button', class: 'btn btn-light', onclick: () => guard(convertLogoToVector) }, 'Convert logo to vector')));
+    }
   }
   if (output.id === 'brand') exportParts.push(h('p', { class: 'muted small' }, 'Icon exports as PNG only. Use Copy image or Download on the Welcome screen tab for the screen preview.'));
   if (output.id === 'appicon') exportParts.push(h('p', { class: 'muted small' }, 'Flattened PNG with no alpha channel, ready for App Store Connect.'));
@@ -633,7 +648,8 @@ async function exportActive() {
     return;
   }
   files.forEach((file, index) => setTimeout(() => downloadBlob(file.filename, file.blob), index * 250));
-  toast(files.length === 1 ? `Exported ${files[0].filename}` : `Exported ${files.length} files`);
+  const note = files.warnings?.length ? ` Note: ${files.warnings.join(' ')}` : '';
+  toast((files.length === 1 ? `Exported ${files[0].filename}.` : `Exported ${files.length} files.`) + note, note ? 'error' : 'ok');
 }
 
 /** PNG of whatever the stage shows: the asset, or its in-context preview. */
@@ -656,7 +672,20 @@ export async function studioKitEntries() {
   if (!doc.shared) return [];
   const entries = [];
   for (const output of OUTPUTS) {
-    const files = await exportFiles(output, settingsOf(output.id), artFor(output.id));
+    let settings = settingsOf(output.id);
+    let files;
+    try {
+      files = await exportFiles(output, settings, artFor(output.id));
+    } catch (error) {
+      if (!(error instanceof VectorExportError)) throw error;
+      settings = { ...settings, format: 'png' }; // PNG logo: vectors are impossible, ship PNGs instead
+      files = await exportFiles(output, settings, artFor(output.id));
+    }
+    if (output.id === 'splash' && settings.format !== 'png') {
+      // The kit always carries both Android vector forms of the splash icon.
+      const other = await exportFiles(output, { ...settings, format: settings.format === 'xml' ? 'svg' : 'xml' }, artFor(output.id));
+      files = [...files, ...other];
+    }
     for (const file of files) entries.push({ path: `${output.platform}/${file.filename}`, data: new Uint8Array(await file.blob.arrayBuffer()) });
   }
   const brand = outputById('brand');
@@ -772,6 +801,21 @@ export function initStudio() {
   window.addEventListener('resize', () => drawBoxes());
   subscribe(() => { if (!byId('studioView').hidden) renderInspector(); });
   renderAll();
+}
+
+/** Trace the shared PNG logo into vector shapes (same engine as the PNG to SVG tab) and use the result. */
+async function convertLogoToVector() {
+  const art = doc.shared;
+  if (art?.kind !== 'png') return;
+  const image = await new Promise((resolve, reject) => {
+    const img = new Image();
+    img.onload = () => resolve(img);
+    img.onerror = () => reject(new Error('The PNG could not be read.'));
+    img.src = art.dataUrl;
+  });
+  const { result } = traceImage(image, { ...PRESETS.logo, removeBackground: 'auto', smoothEdges: true, shapes: true });
+  useLogoSvg(result.svg, art.name.replace(/\.png$/i, '.svg'));
+  toast('Converted to vector. Check the result: for fine-tuning use the PNG to SVG tab.');
 }
 
 /** Use SVG markup (e.g. from PNG to SVG) as the shared client logo. */

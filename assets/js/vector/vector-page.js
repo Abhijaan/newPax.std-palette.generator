@@ -8,6 +8,7 @@ import { byId, guard, h, toast } from '../core/dom.js';
 import { copyText, downloadData, readDataUrl } from '../core/files.js';
 import { analyse, buildSvg, PRESETS } from './vectorize.js';
 import { prepareWork } from './trace-image.js';
+import { flattenSvg, toCleanSvg, toVectorDrawable } from '../studio/android-vector.js';
 
 const settings = { preset: 'logo', colours: 'auto', detail: PRESETS.logo.detail, corners: PRESETS.logo.corners, specks: PRESETS.logo.specks, removeBackground: 'auto', smoothEdges: true, shapes: true };
 const state = { source: null, work: null, analysis: null, result: null, edits: {}, view: 'compare', split: 50, outline: false, zoom: 1, ms: 0 };
@@ -65,7 +66,7 @@ function render() {
   byId('vecSourceMeta').textContent = source ? `${source.width} × ${source.height} px · ${kb(source.size)}` : 'PNG, JPG or WebP';
   const thumb = byId('vecThumb');
   thumb.replaceChildren(...(source ? [h('img', { src: source.dataUrl, alt: '' })] : []));
-  for (const id of ['vecDownload', 'vecCopy', 'vecUse']) byId(id).disabled = !result;
+  for (const id of ['vecDownload', 'vecCopy', 'vecUse', 'vecXml']) byId(id).disabled = !result;
   renderControls();
   if (!source || !result) return;
 
@@ -203,10 +204,17 @@ export function initVector({ useInStudio }) {
   box.addEventListener('pointerdown', event => { if (state.view !== 'compare' || state.outline) return; box.setPointerCapture(event.pointerId); moveSplit(event); box.onpointermove = moveSplit; });
   box.addEventListener('pointerup', () => { box.onpointermove = null; });
 
-  byId('vecDownload').addEventListener('click', () => {
-    downloadData(`${state.source.name}.svg`, state.result.svg, 'image/svg+xml');
+  // The SVG download is flattened to plain paths in one <svg>: Android Studio, Xcode and design tools all accept it.
+  byId('vecDownload').addEventListener('click', () => guard(() => {
+    downloadData(`${state.source.name}.svg`, toCleanSvg(flattenSvg(state.result.svg)), 'image/svg+xml');
     toast(`Downloaded ${state.source.name}.svg`);
-  });
+  }));
+  byId('vecXml').addEventListener('click', () => guard(() => {
+    const flat = flattenSvg(state.result.svg);
+    const name = `${state.source.name.toLowerCase().replace(/[^a-z0-9_]/g, '_').replace(/^[^a-z]+/, '') || 'logo'}.xml`;
+    downloadData(name, toVectorDrawable(flat, flat.width, flat.height), 'application/xml');
+    toast(`Downloaded ${name}. Put it in res/drawable/.`);
+  }));
   byId('vecCopy').addEventListener('click', () => guard(async () => { await copyText(state.result.svg); toast('SVG code copied.'); }));
   byId('vecUse').addEventListener('click', () => guard(() => onUseInStudio(state.result.svg, `${state.source.name}.svg`)));
 

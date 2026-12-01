@@ -74,7 +74,7 @@ export function analyse(image, { colours = 'auto', removeBackground = 'auto', sc
  * @param {number} options.scale Working upscale factor (coordinates are divided by it).
  * @param {Record<number, {hex?: string, hidden?: boolean}>} [options.edits] Per-colour changes.
  */
-export function buildSvg(analysis, { detail = 0.9, corners = 55, specks = 4, shapes = true, tidy = true, tidySnap = 0.6, tidyAngle = 3, scale = 1, edits = {}, cornerWindowFactor = 0.8 } = {}) {
+export function buildSvg(analysis, { detail = 0.9, corners = 55, specks = 4, shapes = true, tidy = true, tidySnap = 0.6, tidyAngle = 3, minThickness = 0.9, scale = 1, edits = {}, cornerWindowFactor = 0.8 } = {}) {
   const { width, height, labels, background } = analysis;
   const visible = analysis.colours
     .filter(c => c.index !== background && !edits[c.index]?.hidden && c.area > 0)
@@ -106,7 +106,7 @@ export function buildSvg(analysis, { detail = 0.9, corners = 55, specks = 4, sha
     const items = [];
     for (const { outer, holes } of groupHoles(loops)) {
       // Slivers: colour fringes along another colour's edge, under ~1 px thick. Not real artwork.
-      if (thickness(outer) / scale < 0.9) continue;
+      if (thickness(outer) / scale < minThickness) continue;
       const shape = shapes && !holes.length ? detectShape(densify(outer, 1), shapeTolerance) : null;
       if (shape) { counts[shape.type] += 1; items.push({ shape }); continue; }
       const fitted = [outer, ...holes].map(loop => fitLoop(densify(loop, 1), { tolerance, cornerAngle: corners, cornerWindow }));
