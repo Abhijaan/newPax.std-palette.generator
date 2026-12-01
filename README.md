@@ -1,125 +1,116 @@
-# Color Palette Studio
+# New Pax App Studio
 
-Color Palette Studio is a static, browser-based tool for generating a ten-shade brand palette and preparing mobile image assets. Palette calculations, SVG processing, image vectorization, and exports run locally in the browser; there is no application backend.
+A browser tool for rebranding the white-label app per client: generate the 10-shade brand palette from one colour, and prepare every logo asset for Android and iOS. Everything runs locally in the browser. No backend, no build step, no dependencies.
 
-## Run locally
-
-Use Node.js 20+ for the quality checks. The static app does not need a build step. The VTracer and Tesseract workers, WebAssembly runtimes, and English OCR model are checked in under `assets/vendor/`; `package-lock.json` pins the upstream packages used to refresh those files.
-
-To run the site, start any static HTTP server from the project root. For example:
+## Run it
 
 ```bash
 python3 -m http.server 8000
 ```
 
-Then open <http://localhost:8000>. Do not open `index.html` directly as a `file://` URL: the app fetches HTML fragments and uses JavaScript ES modules.
+Open <http://localhost:8000>. (Or double-click `run-local.command` on macOS.) Opening `index.html` as a file will not work, because the app uses ES modules.
+
+## Checks
+
+**Converter test bench:** open <http://localhost:8000/tests/bench/> with the server running. It traces every image in `tests/fixtures/` and scores the SVG against the true shapes (average overlap per colour). Run it before and after any change to the converter. Add your own images by putting them in `tests/fixtures/` and listing them in `manifest.json` (`truth` can be null). Settings can be tried from the URL, e.g. `?detail=0.4&corners=70`.
+
+```bash
+npm run check   # syntax check + all unit tests (Node 20+)
+```
+
+Tests cover the palette engine and exporters (unchanged), the Home preview colour mapping, contrast, the ZIP writer, the opaque PNG encoder, artwork placement maths, the magic eraser and the output definitions. Browser-only behaviour (canvas clicks, clipboard, downloads) still needs a quick manual pass: see CONTRIBUTING.md.
+
+## How to use it
+
+**Palette**
+1. Type or pick the brand colour. The 10 shades update as you type; 600 is your exact colour.
+2. Click any shade to copy it. Light/Dark switches the Home preview and the PRIMARY mark (600 in light, 500 in dark).
+3. Set the text-on-primary colours. Each shows its contrast ratio.
+4. Pick one file type and download it. Xcode colours come as a ready `BrandColors.xcassets` folder.
+
+**Image Studio**
+1. Upload the client logo once (SVG works best, PNG works too). Drop it anywhere on the page, or paste SVG code.
+2. Pick an output on the left. The canvas and right panel show only what that output needs.
+3. SVG logos: click a shape on the canvas (or in Layers) to select it, press Delete to remove it, or Hide to leave it out of exports. "Find background" highlights a likely background and asks before removing it.
+4. Drag the artwork to move it; it snaps to the centre. Arrow keys nudge it (Shift for bigger steps). Ctrl/Cmd+Z undoes, Ctrl/Cmd+Shift+Z redoes.
+5. Brand icon + Welcome: turn on the eraser and click flat areas to remove them, or use Auto-erase. The Welcome screen tab shows the icon on the fixed welcome layout; only its background colour changes.
+6. Notification icon: pick White or Black. Shapes lighter than the threshold become cut-outs (holes), the rest are filled. Click any shape and switch it between Fill and Cut out (or press X), hide or delete it. PNG logos use the same threshold on pixels, plus the eraser. The Status bar tab shows the icon in the status bar and tinted with the brand colour in notification cards.
+7. Copy image / Download PNG save exactly what the stage shows. Export this asset downloads the real file(s).
+
+**PNG to SVG**
+1. Drop, paste (Ctrl+V) or upload a PNG. Best for logos, icons, text and flat graphics; photos will not trace well.
+2. Pick the artwork type (Logo, Icon, Text, Detailed). Colours: Auto finds the flat colours and ignores anti-aliasing blends, or set a number.
+3. Background: Auto removes a solid background when the PNG has no transparency.
+4. Shapes are detected: outlines that fit a circle, ellipse or (rounded) rectangle are written as exact <circle>, <ellipse> and <rect> elements. Other outlines are fitted with straight lines between real corners and smooth curves only where they bend. A hole filled by a colour on top is not treated as a cut-out (a circle with a tick on it stays a circle); holes that show transparency stay cut out. Thin colour fringes along edges are dropped.
+5. A tidy-up pass makes near-horizontal and near-vertical edges exact and aligns edges that are almost level across the whole image (letter tops, baselines, stems).
+6. Simplify (closeness of fit), Corner sensitivity and Remove specks fine-tune the result. Drag across the comparison to check it; Outlines shows the curves.
+7. Change or hide any detected colour. Download SVG, copy the code, or send it straight to Image Studio as the client logo.
+
+**Export kit** (top right) downloads one zip with every palette file and every asset at its current settings, plus the welcome screen preview.
+
+## Outputs
+
+| Output | Canvas | Export |
+| --- | --- | --- |
+| Splash icon | 288 × 288 dp, or 240 × 240 dp with icon background (safe circle 192 / 160 dp), optional rounded corners | SVG, or PNG at 1×–4× or custom |
+| Brand icon + Welcome | 200 × 200 px | PNG at 1×–4× or custom; welcome screen as preview PNG |
+| Notification icon | 24 × 24 dp, one colour (white or black) on transparent | PNG set for drawable-mdpi to xxxhdpi (24 to 96 px, zipped), or SVG for handoff |
+| iOS App icon | 1024 × 1024 px, always opaque | PNG with no alpha channel (App Store requirement) |
+| iOS Icon sizes | Square | PNG or SVG per size in the list |
+| iOS Dynamic Island | width × 18 px | SVG or PNG |
 
 ## Project structure
 
 ```text
-index.html
-assets/
-  css/
-    styles.css                    Shared theme, application shell, mobile preview
-  vendor/
-    vtracer-browser/              Local VTracer worker, WebAssembly, and licenses
-    tesseract/                    Local OCR worker, WebAssembly, English model, and licenses
-  js/
-    bootstrap.js                  Fragment loading and application startup
-    app.js                        Palette page UI controller
-    palette-engine.js              Pure color math and palette algorithm
-    palette-exporters.js           JSON, Android, Swift, and Xcode serializers
-    preview-screenshots.js         DOM preview capture, PNG download, clipboard
-components/
-  mobile-home/
-    home-screen.html               Mobile app preview markup
-    home-screen.css                Mobile app preview styles
-  image-assets/
-    image-assets.html              Image Asset Studio and platform tabs
-    image-assets.css               Shared controls and Android layout styles
-    image-assets.js                Android SVG/raster editing and exports
-    png-to-svg.js                  Local VTracer worker integration and controls
-    ios-assets.html                iOS asset workspace markup
-    ios-assets.css                 iOS workspace styles
-    ios-assets.js                  iOS SVG preview and export controller
-scripts/
-  check-syntax.mjs                 JavaScript syntax check
-tests/
-  palette-engine.test.js           Color math and palette generation tests
-  palette-exporters.test.js        Export serialization tests
-docs/
-  ARCHITECTURE.md                  Module boundaries and data flow
-CONTRIBUTING.md                    Development and review conventions
-package.json                       Local quality-check commands
-package-lock.json                  Pinned vectorization and OCR package versions
+index.html                      App shell and both pages' markup
+assets/css/
+  app.css                       Website theme tokens and shared controls
+  palette.css                   Palette page layout
+  home-preview.css              Blueline Home mock (independent of the website theme)
+  studio.css                    Image Studio layout
+assets/img/home-map.png         Map used by the Home preview
+assets/js/
+  main.js                       Tabs, client name, Export kit
+  palette-engine.js             Colour maths and the palette algorithm (unchanged)
+  palette-exporters.js          JSON / XML / Kotlin / Swift / Xcode serializers (unchanged)
+  core/                         Shared, feature-free helpers
+    store.js                    Shared state (current palette) with subscribe/update
+    dom.js                      byId, h(), toast, guard
+    files.js                    Downloads, clipboard, file reading
+    snapshot.js                 SVG/HTML to canvas/PNG (screenshots)
+    zip.js, png.js, crc32.js    ZIP writer, opaque PNG encoder
+  palette/
+    palette-page.js             Palette page controller
+    preview-tokens.js           Palette to Home preview colours (pure)
+    contrast.js                 WCAG contrast (pure)
+    palette-files.js            Export files per format (pure)
+  vector/                       PNG to SVG
+    quantize.js                 Flat-colour detection, anti-aliasing blend removal (pure)
+    trace.js                    Pixel outline tracing (pure)
+    fit.js                      Shape detection, corner finding, line and curve fitting (pure)
+    regularize.js               Tidy-up: exact horizontals/verticals, shared edges (pure)
+    trace-image.js              Browser glue: working image + pipeline (shared by page and bench)
+    vectorize.js                analyse() + buildSvg(), presets (pure)
+    vector-page.js              Page controller
+  studio/
+    studio-page.js              Image Studio controller (state, events, DOM)
+    outputs.js                  Output definitions: sizes, defaults, formats
+    geometry.js                 Artwork placement, snapping (pure)
+    svg-source.js               SVG parsing, sanitising, layers (the only SVG import path)
+    artwork.js                  SVG/PNG artwork, rasterising, compositing
+    flood.js                    Magic eraser pixel algorithms (pure)
+    render.js                   Preview and export rendering (shared)
+    templates.js                In-context SVG mockups (welcome, splash, notification, iOS)
+    mono.js                     Monochrome conversion for the notification icon
+    history.js                  Undo/redo
+docs/ARCHITECTURE.md            Design decisions and how to add features
 ```
 
-## Architecture
+## Known limits
 
-- `palette-engine.js` owns pure, deterministic color calculations and the shade-generation algorithm. It must not depend on the DOM.
-- `palette-exporters.js` accepts generated palette data and returns platform-specific file contents. It does not access form controls or trigger downloads.
-- `app.js` owns palette page events, rendering, copy/download interactions, and mobile preview theme tokens.
-- `image-assets.js` owns Android SVG/raster editing, previews, and exports.
-- `ios-assets.js` owns iOS source handling, previews, cleanup, and exports.
-- `bootstrap.js` loads HTML fragments before importing controllers that bind to their controls.
-- `styles.css` owns global tokens and the application shell. Feature styles belong in the relevant component stylesheet.
-
-Read [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) and [`CONTRIBUTING.md`](CONTRIBUTING.md) before changing shared behavior or adding a new feature.
-
-## Features
-
-### Palette generator
-
-- Generates `BrandPrimary100` through `BrandPrimary1000`, with the seed fixed at `BrandPrimary600`.
-- Reports HSB values and uses the approved fallback palette for seeds below the configured brightness threshold.
-- Previews light/dark mobile UI colors and updates the preview as valid `colorOnPrimary` HEX values are entered.
-- Exports JSON, Android XML, Kotlin/Compose, Swift, and individual Xcode color asset JSON payloads through one format selector.
-
-### Android Image Asset Studio
-
-- Splash icon preview with checkerboard transparency, safe-circle guide, background toggle, padding, scale, positioning, SVG cleanup, undo/restore, and SVG/PNG export options.
-- PNG-to-SVG vectorization for logos, line art, and flat illustrations with artwork presets, smoothness and color controls, fixed-color tracing, high-resolution local previews, OCR text boxes and style hints, simple circle/ellipse/rectangle replacement, and SVG export.
-- Brand Icon preview with independent SVG/PNG source selection, square canvas, background and palette color controls, padding, scale, rounded corners, raster background removal, undo/restore, and an Android welcome-screen preview.
-- Preview screenshots download as PNG and attempt clipboard copy when supported by the browser and granted permission.
-
-### iOS Image Asset Studio
-
-- Square icon export list with per-size SVG/PNG downloads.
-- App icon canvas with configurable dimensions, background, padding, artwork scale, corner radius, positioning, and SVG cleanup actions.
-- Dynamic Island export with a fixed 18 px height and configurable width, padding, scale, and background.
-
-## Where to change visible text
-
-Most visible headings and descriptions are plain text in HTML, so you do not need to edit JavaScript to rename them:
-
-- Palette setup, generated shades, export labels, and the application footer: `index.html`.
-- Mobile preview heading, description, and preview-screen labels: `components/mobile-home/home-screen.html`.
-- Image Asset Studio heading and Android labels: `components/image-assets/image-assets.html`.
-- iOS-specific labels: `components/image-assets/ios-assets.html`.
-- Spacing, typography, text colors, cards, and layout: the matching CSS file (`assets/css/styles.css` for the palette page, `components/mobile-home/home-screen.css` for the phone preview, and the corresponding `components/image-assets/*.css` file for asset tools).
-- Toast wording, validation messages, and copy/export feedback: `assets/js/app.js` for palette actions, or the relevant asset controller for image actions.
-
-Keep behavior changes in JavaScript and appearance changes in CSS; avoid editing the embedded map image data in `styles.css`.
-
-## Quality checks
-
-Run the following before submitting a change:
-
-```bash
-npm run check:syntax
-npm test
-# Run both commands together:
-npm run check
-```
-
-The automated suite currently covers JavaScript syntax, HEX/RGB/HSB conversions, palette generation and fallback behavior, and export serialization. It does not replace browser testing for SVG rendering, clipboard permissions, downloads, or responsive layout.
-
-## Known limitations
-
-- SVG background detection is heuristic. Complex backgrounds, filters, masks, gradients, or embedded raster images may require manual cleanup.
-- Removing an SVG element is a basic source-editing operation, not a full vector editor.
-- DOM screenshots use SVG `foreignObject`; fonts and complex browser-specific CSS may render differently from the live page.
-- PNG vectorization uses VTracer through a WebAssembly worker. It is best for logos, icons, and flat artwork; photos can produce large SVGs. Text is traced as outlines, so the source font cannot be recovered.
-- OCR currently recognizes English and reports likely serif, bold, italic, and monospace traits. Those are estimates; recognized text is not yet reconstructed as editable SVG `<text>` elements.
-- Simple primitive recognition is deliberately conservative and only replaces single-contour paths that closely match a circle, ellipse, or axis-aligned rectangle. This version does not include AI super-resolution; low-resolution source images cannot be made distortion-free by vectorization alone.
-- Android sizing previews communicate design dimensions but do not guarantee that arbitrary SVG markup is a valid Android `VectorDrawable`. Verify exported assets in the target mobile project.
+- "Find background" and the magic eraser are heuristics. Check edges before exporting.
+- Hiding or deleting shapes edits the logo's markup; it is not a full vector editor.
+- The Home preview screenshot uses the browser's HTML-in-SVG rendering. Chrome, Edge and Firefox support it; Safari may block it, in which case use a browser screenshot.
+- A generic SVG is not automatically a valid Android VectorDrawable. Test exports in the app project.
+- PNG to SVG traces flat colour regions. Gradients, shadows and photos come out as bands of flat colour.
+- The notification icon SVG uses a mask for cut-outs, which Android Studio's Vector Asset import does not support. Use the PNG set in the app.

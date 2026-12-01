@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>PNG to SVG test bench</title>
+<link rel="stylesheet" href="../../assets/css/app.css">
+<style>
+  body { padding: 24px; gap: 16px; }
+  table { border-collapse: collapse; width: 100%; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--b100); vertical-align: middle; }
+  th { color: var(--hint); font-weight: 600; font-size: 12px; }
+  td img { height: 90px; background: repeating-conic-gradient(#3A3A3C 0 25%, #2A2A2C 0 50%) 0 0 / 12px 12px; border-radius: 6px; }
+  .score { font-variant-numeric: tabular-nums; font-weight: 700; }
+</style>
+</head>
+<body>
+  <h1 style="font-size:20px">PNG to SVG test bench</h1>
+  <p class="muted">Each fixture is traced with the Logo settings (background kept) and the SVG is compared with the true shapes at 4× size.
+     <strong>Shape match</strong> = average overlap (IoU) per colour, 100% is perfect. Real images without a truth file are compared with their enlarged input.</p>
+  <p id="summary" class="score"></p>
+  <table><thead><tr><th>Fixture</th><th>Input</th><th>SVG</th><th>Shape match</th><th>Pixels right</th><th>Found</th><th>Nodes</th><th>Size</th><th>Time</th></tr></thead><tbody id="rows"></tbody></table>
+  <script type="module" src="bench.js"></script>
+</body>
+</html>

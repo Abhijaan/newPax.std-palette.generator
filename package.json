@@ -2,7 +2,7 @@
   "name": "color-palette-studio",
   "version": "1.0.0",
   "private": true,
-  "description": "A static browser tool for generating mobile brand palettes and preparing image assets.",
+  "description": "A dependency-free static web tool for generating mobile brand palettes and preparing image assets.",
   "type": "module",
   "scripts": {
     "check:syntax": "node scripts/check-syntax.mjs",
@@ -11,10 +11,5 @@
   },
   "engines": {
     "node": ">=20"
-  },
-  "dependencies": {
-    "@tesseract.js-data/eng": "1.0.0",
-    "tesseract.js": "7.0.0",
-    "vtracer-browser": "0.0.3"
   }
 }

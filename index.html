@@ -1,172 +1,234 @@
 <!doctype html>
 <html lang="en">
-  <head>
-    <meta charset="utf-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
-    <meta name="color-scheme" content="dark light">
-    <meta name="theme-color" content="#1C1C1E">
-    <title>Color Palette Studio</title>
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>New Pax App Studio</title>
+  <link rel="stylesheet" href="assets/css/app.css">
+  <link rel="stylesheet" href="assets/css/palette.css">
+  <link rel="stylesheet" href="assets/css/home-preview.css">
+  <link rel="stylesheet" href="assets/css/studio.css">
+  <link rel="stylesheet" href="assets/css/vector.css">
+</head>
+<body>
+<header class="topbar">
+  <div class="brand"><span class="brand-mark" aria-hidden="true"></span>New Pax App Studio</div>
+  <nav class="tabs" role="tablist" aria-label="Studio pages">
+    <button class="tab active" id="tabPalette" role="tab" aria-selected="true" aria-controls="paletteView" type="button">Palette</button>
+    <button class="tab" id="tabStudio" role="tab" aria-selected="false" aria-controls="studioView" type="button">Image Studio</button>
+    <button class="tab" id="tabVector" role="tab" aria-selected="false" aria-controls="vectorView" type="button">PNG to SVG</button>
+  </nav>
+  <div class="spacer"></div>
+  <label class="client-chip"><span class="client-dot" id="clientDot" aria-hidden="true"></span><span class="muted">Client</span>
+    <input id="clientName" value="Client name" aria-label="Client name, used for the Export kit file name" spellcheck="false">
+  </label>
+  <button class="btn btn-accent" id="exportKit" type="button">Export kit (.zip)</button>
+</header>
 
-    <!-- Material Symbols are decorative UI icons; the application remains dependency-free. -->
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link
-      href="https://fonts.googleapis.com/css2?family=Material+Symbols+Rounded:opsz,wght,FILL,GRAD@20..48,400,0,0"
-      rel="stylesheet"
-    >
+<!-- ============================== PALETTE ============================== -->
+<main id="paletteView" class="page palette-page" role="tabpanel" aria-labelledby="tabPalette">
+  <section class="palette-main">
+    <div class="card seed-card">
+      <label class="eyebrow" for="seedHex">Brand color</label>
+      <div class="seed-row">
+        <input type="color" id="seedPicker" value="#20294F" aria-label="Pick the brand color">
+        <input id="seedHex" class="seed-hex" value="#20294F" spellcheck="false" autocomplete="off" aria-describedby="fallbackNote">
+        <button class="btn" id="resetBtn" type="button">Reset</button>
+      </div>
+      <p class="warn" id="fallbackNote" hidden>Very dark colour: the default grey palette is used.</p>
+    </div>
 
-    <!-- Global shell styles load before feature-specific styles. -->
-    <link rel="stylesheet" href="assets/css/styles.css?v=brand-home-preview-v1">
-    <link rel="stylesheet" href="components/mobile-home/home-screen.css?v=theme-toggle-state-v3">
-    <link rel="stylesheet" href="components/image-assets/image-assets.css?v=brand-home-preview-v1">
-    <link rel="stylesheet" href="components/image-assets/ios-assets.css?v=brand-home-preview-v1">
-  </head>
-  <body>
-    <main>
-      <header class="top">
-        <div class="brand">
-          <div class="logo" aria-hidden="true">◉</div>
-          <div>
-            <div class="eyebrow">Internal mobile design tool</div>
-            <h1>New Pax App Studio</h1>
-          </div>
+    <div class="shades">
+      <div class="row-head"><h2>Shades</h2><button class="btn btn-small" id="copyAllBtn" type="button">Copy all</button></div>
+      <div class="swatches" id="swatches"></div>
+      <p class="muted small">Click a shade to copy it.</p>
+    </div>
+
+    <div class="palette-cards">
+      <div class="card">
+        <h2>Text on primary</h2>
+        <div class="onprimary-row">
+          <span class="aa-sample" id="lightSample" aria-hidden="true">Aa</span>
+          <div class="onprimary-fields"><span class="field-label">Light theme <span class="muted mono" id="lightAgainst"></span></span>
+            <div class="hex-row"><input type="color" id="lightPicker" value="#FFFFFF" aria-label="Light theme text colour"><input id="lightHex" class="hex-input" value="#FFFFFF" aria-label="Light theme text colour HEX" spellcheck="false"></div></div>
+          <span class="badge" id="lightBadge"></span>
         </div>
-        <div class="pill">MVP · Algorithm v0.2</div>
-      </header>
-
-      <!-- Application-level tabs are wired by bootstrap.js. -->
-      <nav class="app-tabs" role="tablist" aria-label="Studio tools">
-        <button
-          class="app-tab active"
-          id="paletteTabButton"
-          role="tab"
-          aria-selected="true"
-          aria-controls="paletteTab"
-          data-tab="paletteTab"
-        >Color palettes</button>
-        <button
-          class="app-tab"
-          id="imageAssetsTabButton"
-          role="tab"
-          aria-selected="false"
-          aria-controls="imageAssetsTab"
-          data-tab="imageAssetsTab"
-        >Image assets</button>
-      </nav>
-
-      <!-- Palette generation and the reference mobile app preview. -->
-      <section
-        class="tab-panel active"
-        id="paletteTab"
-        role="tabpanel"
-        aria-labelledby="paletteTabButton"
-      >
-        <div class="grid palette-workspace">
-          <div class="palette-controls-column">
-            <!-- Input group: all settings that influence palette generation or preview colors. -->
-            <section class="panel palette-input-panel" aria-labelledby="paletteInputHeading">
-              <div class="palette-section-heading">
-                <div class="eyebrow">PALETTE SETUP</div>
-                <h2 id="paletteInputHeading">Generate a palette</h2>
-                <p>Choose the main brand color. It anchors the generated color scale.</p>
-              </div>
-
-              <label class="fieldlabel" for="seedHex">Main brand color · HEX</label>
-              <div class="seedrow">
-                <input id="seedPicker" type="color" value="#20294F" aria-label="Choose main brand color">
-                <input
-                  id="seedHex"
-                  type="text"
-                  value="#20294F"
-                  spellcheck="false"
-                  autocomplete="off"
-                  aria-label="Main brand color HEX value"
-                >
-              </div>
-              <div class="help">Accepts six-digit RGB hex, with or without #.</div>
-
-              <div class="btnrow">
-                <button class="btn primary" id="generateBtn" type="button">Generate palette</button>
-                <button class="btn" id="resetBtn" type="button">Reset</button>
-              </div>
-
-              <div class="color-on-primary-section">
-                <div class="subhead">Color on primary</div>
-                <p class="section-description">Text and icons placed directly on the primary color.</p>
-                <div class="fieldgrid">
-                  <div>
-                    <label class="fieldlabel" for="onPrimaryLightHex">Light theme</label>
-                    <div class="coloron-row">
-                      <input id="onPrimaryLightPicker" type="color" value="#FFFFFF" aria-label="Light color on primary">
-                      <input id="onPrimaryLightHex" type="text" value="#FFFFFF" aria-label="Light color on primary hex" autocomplete="off" spellcheck="false">
-                    </div>
-                  </div>
-                  <div>
-                    <label class="fieldlabel" for="onPrimaryDarkHex">Dark theme</label>
-                    <div class="coloron-row">
-                      <input id="onPrimaryDarkPicker" type="color" value="#FFFFFF" aria-label="Dark color on primary">
-                      <input id="onPrimaryDarkHex" type="text" value="#FFFFFF" aria-label="Dark color on primary hex" autocomplete="off" spellcheck="false">
-                    </div>
-                  </div>
-                </div>
-              </div>
-            </section>
-
-            <!-- Output group: generated shades and export actions are kept together. -->
-            <section class="panel palette-output-panel" aria-labelledby="paletteOutputHeading">
-              <div class="palette-section-heading">
-                <div class="eyebrow">PALETTE OUTPUT</div>
-                <h2 id="paletteOutputHeading">Generated shades</h2>
-                <p>Select a shade to copy its HEX value, or use Copy all to copy every shade.</p>
-              </div>
-
-              <div class="palette" id="palette"></div>
-              <div class="palette-output-actions">
-                <button class="btn" id="copyAllBtn" type="button">Copy all colors</button>
-              </div>
-
-              <div class="left-exports">
-                <h2>Export for your app</h2>
-                <div class="export-controls">
-                  <label class="fieldlabel" for="exportFormat">Export format</label>
-                  <div class="export-select-row">
-                    <select id="exportFormat" class="field-select" aria-describedby="exportFormatHelp">
-                      <option value="json">Palette data · JSON (.json)</option>
-                      <option value="xml">Android resources · XML (colors.xml)</option>
-                      <option value="kotlin">Jetpack Compose · Kotlin (.kt)</option>
-                      <option value="ios">iOS Asset Catalog · 10 Contents.json files</option>
-                      <option value="swift">SwiftUI colors · Swift (.swift)</option>
-                    </select>
-                    <button class="btn primary" id="exportBtn" type="button">Export</button>
-                  </div>
-                  <p class="export-format-help" id="exportFormatHelp" aria-live="polite">Exports palette metadata and shade values to one JSON file.</p>
-                </div>
-                <div class="note">Exports are generated locally in your browser. No color values are sent to a server.</div>
-              </div>
-            </section>
-          </div>
-
-          <section class="phone-wrap" aria-label="Mobile application preview">
-            <div data-component="mobile-home"></div>
-          </section>
+        <div class="onprimary-row">
+          <span class="aa-sample" id="darkSample" aria-hidden="true">Aa</span>
+          <div class="onprimary-fields"><span class="field-label">Dark theme <span class="muted mono" id="darkAgainst"></span></span>
+            <div class="hex-row"><input type="color" id="darkPicker" value="#FFFFFF" aria-label="Dark theme text colour"><input id="darkHex" class="hex-input" value="#FFFFFF" aria-label="Dark theme text colour HEX" spellcheck="false"></div></div>
+          <span class="badge" id="darkBadge"></span>
         </div>
-      </section>
+      </div>
 
-      <!-- The feature markup is fetched before its controllers are imported. -->
-      <section
-        class="tab-panel"
-        id="imageAssetsTab"
-        role="tabpanel"
-        aria-labelledby="imageAssetsTabButton"
-        hidden
-      >
-        <div data-component="image-assets"></div>
-      </section>
+      <div class="card">
+        <h2>Export</h2>
+        <div class="chips" id="formatChips" role="group" aria-label="File type"></div>
+        <p class="muted small" id="formatHelp"></p>
+        <button class="btn btn-block" id="paletteDownload" type="button">Download</button>
+      </div>
+    </div>
+  </section>
 
-      <footer class="footer">Color Palette Studio · Cross-platform palette and image asset tools · Local MVP</footer>
-    </main>
+  <aside class="palette-preview">
+    <div class="preview-bar">
+      <div class="segmented" role="group" aria-label="Preview theme">
+        <button type="button" id="modeLight" class="active" aria-pressed="true">Light</button>
+        <button type="button" id="modeDark" aria-pressed="false">Dark</button>
+      </div>
+      <div class="btn-row"><button class="btn btn-small" id="homeCopy" type="button">Copy image</button><button class="btn btn-small" id="homeDownload" type="button">Download</button></div>
+    </div>
 
-    <div class="toast" id="toast" role="status" aria-live="polite"></div>
-    <script type="module" src="assets/js/bootstrap.js"></script>
-  </body>
+    <div class="phone-scale">
+      <div class="home-phone" id="phonePreview" data-mode="light" aria-label="Blueline Home screen preview">
+        <div class="home-map">
+          <div class="home-status"><span>7:34</span><span class="home-status-icons">▮ ▮ ◉ ▰</span></div>
+          <div class="home-camera"></div>
+          <div class="home-menu"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 18h18v-2H3v2zm0-5h18v-2H3v2zm0-7v2h18V6H3z"/></svg></div>
+          <div class="home-pill"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 23c-3.9 0-7-3.1-7-7 0-2.9 1.6-5.4 3.2-7.4.4-.5 1.2-.2 1.2.4 0 1.4.9 2.6 2.1 2.6 1.3 0 2-1.1 2-2.4 0-2-1.3-3.7-1.9-5.6-.2-.6.4-1.1 1-.8C16.3 4.9 19 9.5 19 15.9 19 19.9 15.9 23 12 23z"/></svg><span>100</span></div>
+          <div class="home-avatar">J</div>
+          <div class="home-pin"><span class="home-pin-time">3<small>MIN</small></span><span class="home-pin-label">Pickup</span></div>
+          <div class="home-locate"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 8a4 4 0 100 8 4 4 0 000-8zm8.94 3A8.99 8.99 0 0013 3.06V1h-2v2.06A8.99 8.99 0 003.06 11H1v2h2.06A8.99 8.99 0 0011 20.94V23h2v-2.06A8.99 8.99 0 0020.94 13H23v-2h-2.06zM12 19a7 7 0 110-14 7 7 0 010 14z"/></svg></div>
+        </div>
+        <section class="home-sheet">
+          <div class="home-banner"><span class="home-banner-glow"></span><span class="home-banner-dot"></span><div class="home-banner-copy"><strong>Finding Driver...</strong><span>Please wait while we find a driver</span></div></div>
+          <div class="home-content">
+            <div class="home-cta"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 4h-1V2h-2v2H8V2H6v2H5a2 2 0 00-2 2v14a2 2 0 002 2h14a2 2 0 002-2V6a2 2 0 00-2-2zm0 16H5V10h14v10zM7 12h2v2H7zm4 0h2v2h-2zm4 0h2v2h-2zm-8 4h2v2H7zm4 0h2v2h-2zm4 0h2v2h-2z"/></svg><span>Schedule Another Booking</span><svg class="home-cta-arrow" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4l-1.41 1.41L16.17 11H4v2h12.17l-5.58 5.59L12 20l8-8z"/></svg></div>
+            <div class="home-label">Quick Bookings</div>
+            <div class="home-quick">
+              <div class="home-quick-item"><div class="home-quick-circle work"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 6h-4V4a2 2 0 00-2-2h-4a2 2 0 00-2 2v2H4a2 2 0 00-2 2v11a2 2 0 002 2h16a2 2 0 002-2V8a2 2 0 00-2-2zm-6 0h-4V4h4v2z"/></svg></div>Work</div>
+              <div class="home-quick-item"><div class="home-quick-circle add"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z"/></svg></div>Add</div>
+            </div>
+            <div class="home-label">Promotions</div>
+            <div class="home-promos">
+              <article class="home-promo corporate"><span class="promo-shade"></span><span class="promo-brand">ride</span><span class="promo-copy">Corporate Travel</span><span class="promo-caption">Business travel, with all its careful scheduling.</span></article>
+              <article class="home-promo airport"><span class="promo-shade"></span><span class="promo-plane" aria-hidden="true">✈</span><span class="promo-copy">Airport Pick-Up &amp; Drop-Off</span></article>
+            </div>
+          </div>
+          <div class="home-nav" aria-hidden="true"><span class="nav-back"></span><span class="nav-home"></span><span class="nav-recents"></span></div>
+        </section>
+      </div>
+    </div>
+  </aside>
+</main>
+
+<!-- ============================ IMAGE STUDIO ============================ -->
+<main id="studioView" class="page studio-page" role="tabpanel" aria-labelledby="tabStudio" hidden>
+  <aside class="rail">
+    <div class="logo-card">
+      <div class="logo-thumb checker" id="logoThumb"></div>
+      <div class="logo-info"><strong id="logoName">No logo yet</strong><span class="muted small" id="logoMeta"></span></div>
+      <div class="btn-row"><button class="btn btn-small" id="logoUpload" type="button">Upload</button><button class="btn btn-small" id="logoPaste" type="button">Paste SVG</button></div>
+      <input type="file" id="logoInput" accept=".svg,.png,image/svg+xml,image/png" hidden>
+      <input type="file" id="brandInput" accept=".svg,.png,image/svg+xml,image/png" hidden>
+    </div>
+    <div class="rail-group"><h2 class="eyebrow">Android</h2><div id="railAndroid"></div></div>
+    <div class="rail-group"><h2 class="eyebrow">iOS</h2><div id="railIos"></div></div>
+  </aside>
+
+  <section class="stage-col">
+    <div class="toolbar">
+      <button class="icon-btn" id="undoBtn" type="button" aria-label="Undo" title="Undo (Ctrl+Z)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 14L4 9l5-5M4 9h11a5 5 0 010 10h-3"/></svg></button>
+      <button class="icon-btn" id="redoBtn" type="button" aria-label="Redo" title="Redo (Ctrl+Shift+Z)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 14l5-5-5-5M20 9H9a5 5 0 000 10h3"/></svg></button>
+      <span class="divider"></span>
+      <button class="toggle-btn" id="ovSafe" type="button">Safe zone</button>
+      <button class="toggle-btn" id="ovGrid" type="button">Grid</button>
+      <button class="toggle-btn" id="ovMask" type="button">Platform mask</button>
+      <div class="spacer"></div>
+      <button class="icon-btn" id="zoomOut" type="button" aria-label="Zoom out">−</button>
+      <button class="zoom-value" id="zoomValue" type="button" title="Reset zoom">100%</button>
+      <button class="icon-btn" id="zoomIn" type="button" aria-label="Zoom in">+</button>
+      <div class="segmented" id="viewToggle" role="group" aria-label="View">
+        <button type="button" id="viewCanvas" class="active" aria-pressed="true">Canvas</button>
+        <button type="button" id="viewContext" aria-pressed="false">In context</button>
+      </div>
+    </div>
+    <div class="stage">
+      <div class="stage-head">
+        <div><strong id="stageTitle"></strong> <span class="muted" id="stageSize"></span></div>
+        <div class="btn-row" id="stageActions"><button class="btn btn-small" id="stageCopy" type="button">Copy image</button><button class="btn btn-small" id="stageDownload" type="button">Download PNG</button></div>
+      </div>
+      <div class="stage-host" id="stageHost"></div>
+      <div class="stage-empty" id="stageEmpty">
+        <strong>Drop the client logo here</strong>
+        <span class="muted">SVG works best: shapes can be selected and deleted. PNG works too.</span>
+        <button class="btn btn-accent" id="stageUpload" type="button">Upload logo</button>
+      </div>
+      <p class="stage-hint muted small" id="stageHint"></p>
+    </div>
+  </section>
+
+  <aside class="inspector" id="inspector" aria-label="Settings for the selected output"></aside>
+</main>
+
+<!-- ============================= PNG TO SVG ============================= -->
+<main id="vectorView" class="page vector-page" role="tabpanel" aria-labelledby="tabVector" hidden>
+  <aside class="vec-controls">
+    <div class="logo-card">
+      <div class="logo-thumb checker" id="vecThumb"></div>
+      <div class="logo-info"><strong id="vecSourceName">No image yet</strong><span class="muted small" id="vecSourceMeta"></span></div>
+      <div class="btn-row"><button class="btn btn-small" id="vecUpload" type="button">Upload PNG</button></div>
+      <input type="file" id="vecInput" accept="image/png,image/jpeg,image/webp,image/gif" hidden>
+    </div>
+    <section class="insp-section"><h3>Artwork type</h3><div class="chips" id="vecPresets" role="group" aria-label="Artwork type"></div></section>
+    <section class="insp-section"><h3>Colours</h3><div class="chips" id="vecColours" role="group" aria-label="Number of colours"></div></section>
+    <section class="insp-section"><h3>Background</h3><div class="chips" id="vecBackground" role="group" aria-label="Background"></div>
+      <label class="toggle"><input type="checkbox" id="vecSmooth" checked><span>Smooth edges (enlarges small images before tracing)</span></label>
+      <label class="toggle"><input type="checkbox" id="vecShapes" checked><span>Detect circles, ellipses and rectangles</span></label></section>
+    <section class="insp-section">
+      <label class="slider"><span class="slider-head"><span>Simplify · more detail to fewer nodes</span><span class="slider-value" id="vecDetailValue"></span></span><input type="range" id="vecDetail" min="0.2" max="3" step="0.1"></label>
+      <label class="slider"><span class="slider-head"><span>Corner sensitivity · more corners to fewer</span><span class="slider-value" id="vecCornersValue"></span></span><input type="range" id="vecCorners" min="15" max="135" step="5"></label>
+      <label class="slider"><span class="slider-head"><span>Remove specks smaller than</span><span class="slider-value" id="vecSpecksValue"></span></span><input type="range" id="vecSpecks" min="0" max="60" step="1"></label>
+    </section>
+    <section class="insp-section"><h3>Detected colours</h3><p class="muted small">Change a colour, or hide it to drop it from the SVG.</p><div class="vec-colour-list" id="vecColourList"></div></section>
+  </aside>
+
+  <section class="vec-stage-col">
+    <div class="toolbar">
+      <div class="segmented" role="group" aria-label="View">
+        <button type="button" id="vecViewCompare" class="active" aria-pressed="true">Compare</button>
+        <button type="button" id="vecViewSvg" aria-pressed="false">SVG</button>
+        <button type="button" id="vecViewOriginal" aria-pressed="false">Original</button>
+      </div>
+      <button class="toggle-btn" id="vecOutline" type="button" aria-pressed="false">Outlines</button>
+      <div class="spacer"></div>
+      <span class="muted small" id="vecStats"></span>
+      <button class="icon-btn" id="vecZoomOut" type="button" aria-label="Zoom out">−</button>
+      <button class="zoom-value" id="vecZoomValue" type="button" title="Reset zoom">100%</button>
+      <button class="icon-btn" id="vecZoomIn" type="button" aria-label="Zoom in">+</button>
+    </div>
+    <div class="stage vec-stage">
+      <div class="vec-empty stage-empty" id="vecEmpty">
+        <strong>Drop a PNG here, or paste one (Ctrl+V)</strong>
+        <span class="muted">Best for logos, icons, text and flat graphics. Photos will not trace well.</span>
+        <button class="btn btn-accent" id="vecEmptyUpload" type="button">Upload PNG</button>
+      </div>
+      <div class="vec-workspace" id="vecWorkspace" hidden>
+        <div class="vec-compare checker" id="vecCompare">
+          <img id="vecOriginal" alt="Original PNG" draggable="false">
+          <img id="vecTraced" alt="Traced SVG" draggable="false">
+          <div class="vec-handle" id="vecHandle"><span>PNG</span><span>SVG</span></div>
+        </div>
+        <p class="muted small vec-hint">Drag across the image to compare. Turn on Outlines to check the curves.</p>
+      </div>
+      <div class="vec-busy" id="vecBusy" hidden>Tracing…</div>
+      <div class="btn-row vec-actions">
+        <button class="btn" id="vecCopy" type="button" disabled>Copy SVG code</button>
+        <button class="btn" id="vecUse" type="button" disabled>Use as logo in Image Studio</button>
+        <button class="btn btn-accent" id="vecDownload" type="button" disabled>Download SVG</button>
+      </div>
+    </div>
+  </section>
+</main>
+
+<dialog id="pasteDialog" class="dialog">
+  <h2>Paste SVG code</h2>
+  <textarea id="pasteText" spellcheck="false" aria-label="SVG markup" placeholder="&lt;svg …&gt;…&lt;/svg&gt;"></textarea>
+  <div class="btn-row end"><button class="btn" id="pasteCancel" type="button">Cancel</button><button class="btn btn-accent" id="pasteApply" type="button">Use this SVG</button></div>
+</dialog>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+<script type="module" src="assets/js/main.js"></script>
+</body>
 </html>

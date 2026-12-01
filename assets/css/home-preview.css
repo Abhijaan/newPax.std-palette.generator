@@ -1,0 +1,66 @@
+/* =========================================================================
+   Blueline Taxis Home preview.
+   Sizes and positions match the original home-screen.css at 440 × 967 px.
+   Colours come only from the variables set by preview-tokens.js, so this
+   mock stays independent of the website theme.
+   ========================================================================= */
+.home-phone {
+  --bd600: #20294F; --bd300: #A8B4EB; --banner-bg: #080A14; --promo-end: #101428; --on-primary: #FFFFFF;
+  --mock-surface: #FFFFFF; --mock-text: #242424; --mock-muted: #777777; --map-bg: #F2F3F3;
+  --banner-text100: #FFFFFF; --banner-text200: #E6E6E6;
+  position: relative; width: 440px; height: 967px; border-radius: 42px; overflow: hidden;
+  background: var(--mock-surface); box-shadow: 0 0 0 9px #0E0E10;
+  font-family: Roboto, Inter, system-ui, sans-serif; isolation: isolate;
+}
+.home-phone svg { width: 1em; height: 1em; fill: currentColor; flex: none; }
+
+.home-map { position: absolute; inset: 0 0 auto; height: 47%; border-radius: 42px 42px 0 0; background: url("../img/home-map.png") center / cover no-repeat; }
+.home-phone[data-mode=dark] .home-map { background-color: var(--map-bg); background-blend-mode: multiply; }
+.home-status { position: absolute; top: 19px; left: 18px; right: 18px; display: flex; justify-content: space-between; color: #fff; text-shadow: 0 1px 3px rgba(0, 0, 0, .55); font-size: 11px; font-weight: 650; }
+.home-status-icons { letter-spacing: 2px; }
+.home-camera { position: absolute; z-index: 4; top: 17px; left: 50%; width: 34px; height: 34px; transform: translateX(-50%); border-radius: 999px; background: #050505; }
+.home-menu { position: absolute; top: 17%; left: 4%; width: 44px; height: 36px; border-radius: 999px; display: grid; place-items: center; background: var(--bd600); color: var(--on-primary); font-size: 25px; box-shadow: 0 4px 12px rgba(0, 0, 0, .13); }
+.home-pill { position: absolute; top: 17%; right: 12%; height: 36px; display: flex; align-items: center; gap: 3px; padding: 0 12px; border-radius: 999px; background: var(--bd600); color: var(--on-primary); font-weight: 700; font-size: 13px; }
+.home-pill svg { font-size: 19px; }
+.home-avatar { position: absolute; z-index: 3; top: calc(17% - 7px); right: 4%; width: 49px; height: 49px; border: 2px solid #fff; border-radius: 50%; display: grid; place-items: center; background: var(--bd600); color: var(--on-primary); font-size: 20px; font-weight: 600; }
+.home-pin { position: absolute; top: 44%; left: 50%; transform: translate(-50%, -50%); display: flex; border-radius: 7px; overflow: hidden; background: #F5F5F5; color: #111; font-size: 15px; font-weight: 650; white-space: nowrap; box-shadow: 0 3px 12px rgba(0, 0, 0, .2); }
+.home-pin-time { display: grid; place-content: center; padding: 4px 8px; background: #050505; color: #fff; font-size: 17px; line-height: 1; text-align: center; }
+.home-pin-time small { display: block; margin-top: 2px; font-size: 9px; }
+.home-pin-label { padding: 8px 10px; }
+.home-locate { position: absolute; right: 4%; bottom: 10%; width: 48px; height: 40px; border: 1px solid rgba(255, 255, 255, .4); border-radius: 999px; background: rgba(255, 255, 255, .15); color: #fff; display: grid; place-items: center; font-size: 24px; }
+
+.home-sheet { position: absolute; z-index: 2; left: 0; right: 0; top: 46.5%; bottom: 0; overflow: hidden; border-radius: 34px 34px 0 0; background: var(--mock-surface); box-shadow: 0 -3px 14px rgba(0, 0, 0, .07); }
+.home-banner { position: relative; min-height: 68px; display: flex; align-items: center; gap: 13px; padding: 13px 18px; overflow: hidden; background: var(--banner-bg); }
+/* Real elements, not ::before, so screenshots include them. */
+.home-banner-glow { position: absolute; top: -50%; left: -10%; width: 37%; height: 200%; border-radius: 50%; background: var(--bd600); opacity: .48; }
+.home-banner-dot { position: relative; flex: 0 0 17px; height: 17px; border-radius: 50%; background: var(--bd600); }
+.home-banner-copy { position: relative; display: grid; gap: 2px; line-height: 1.25; white-space: nowrap; }
+.home-banner-copy strong { font-size: 15px; font-weight: 750; color: var(--banner-text100); }
+.home-banner-copy span { font-size: 12px; color: var(--banner-text200); }
+
+.home-content { padding: 24px 22px 42px; }
+.home-cta { display: flex; align-items: center; gap: 9px; min-height: 54px; padding: 0 16px; border-radius: 999px; background: var(--bd600); color: var(--on-primary); font-size: 14px; font-weight: 750; white-space: nowrap; }
+.home-cta svg { font-size: 20px; }
+.home-cta-arrow { margin-left: auto; }
+.home-label { margin: 22px 0 11px; color: var(--mock-text); font-size: 16px; font-weight: 650; line-height: 1.2; }
+.home-quick { display: flex; gap: 13px; }
+.home-quick-item { width: 62px; color: var(--mock-text); font-size: 12px; line-height: 1.25; text-align: center; }
+.home-quick-circle { width: 62px; height: 62px; margin-bottom: 6px; border-radius: 50%; display: grid; place-items: center; font-size: 30px; }
+.home-quick-circle.work { background: linear-gradient(145deg, #FFB17D, #F47C3C); color: #fff; }
+.home-quick-circle.add { background: color-mix(in srgb, var(--bd600) 25%, var(--mock-surface)); color: var(--mock-text); }
+
+.home-promos { display: flex; gap: 12px; width: max-content; }
+.home-promo { position: relative; width: 240px; height: 148px; padding: 14px; border-radius: 18px; overflow: hidden; display: flex; flex-direction: column; justify-content: flex-end; color: #fff; }
+.home-promo > .promo-shade { position: absolute; z-index: 0; inset: 0; background: linear-gradient(0deg, rgba(0, 0, 0, .73), transparent 70%); }
+.home-promo > span { position: relative; z-index: 1; }
+.home-promo.corporate { background: linear-gradient(125deg, #111820, #5B453D 52%, #141414); }
+.home-promo.airport { background: linear-gradient(160deg, #5DA5C8, #1C466D 52%, #172A3B); }
+.promo-brand { margin-bottom: auto; font-size: 15px; font-weight: 800; letter-spacing: -.03em; }
+.promo-copy { font-size: 16px; font-weight: 750; line-height: 1.15; max-width: 190px; }
+.promo-caption { margin-top: 5px; max-width: 190px; font-size: 8px; line-height: 1.3; opacity: .85; }
+.home-promo > .promo-plane { position: absolute; top: 8px; right: 13px; color: rgba(255, 255, 255, .67); font-size: 70px; line-height: 1; transform: rotate(-8deg); }
+
+.home-nav { position: absolute; left: 0; right: 0; bottom: 0; height: 22px; display: flex; align-items: center; justify-content: space-around; padding: 0 70px; background: var(--mock-surface); color: var(--mock-muted); z-index: 5; }
+.home-nav .nav-back { width: 0; height: 0; border-top: 6px solid transparent; border-bottom: 6px solid transparent; border-right: 8px solid currentColor; }
+.home-nav .nav-home { width: 9px; height: 9px; border-radius: 50%; background: currentColor; }
+.home-nav .nav-recents { width: 9px; height: 9px; border-radius: 2px; background: currentColor; }

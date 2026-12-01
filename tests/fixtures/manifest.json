@@ -1,0 +1,56 @@
+[
+ {
+  "name": "taxi-like",
+  "input": "taxi-like.png",
+  "truth": "taxi-like.truth.png",
+  "truthScale": 4
+ },
+ {
+  "name": "taxi-like-jpeg",
+  "input": "taxi-like-jpeg.jpg",
+  "truth": "taxi-like-jpeg.truth.png",
+  "truthScale": 4
+ },
+ {
+  "name": "logo",
+  "input": "logo.png",
+  "truth": "logo.truth.png",
+  "truthScale": 4
+ },
+ {
+  "name": "app-icon-64",
+  "input": "app-icon-64.png",
+  "truth": "app-icon-64.truth.png",
+  "truthScale": 4
+ },
+ {
+  "name": "house-48",
+  "input": "house-48.png",
+  "truth": "house-48.truth.png",
+  "truthScale": 4
+ },
+ {
+  "name": "mail-24",
+  "input": "mail-24.png",
+  "truth": "mail-24.truth.png",
+  "truthScale": 4
+ },
+ {
+  "name": "text",
+  "input": "text.png",
+  "truth": "text.truth.png",
+  "truthScale": 4
+ },
+ {
+  "name": "ring",
+  "input": "ring.png",
+  "truth": "ring.truth.png",
+  "truthScale": 4
+ },
+ {
+  "name": "taxi-viteri-real",
+  "input": "taxi-viteri-real.png",
+  "truth": null,
+  "truthScale": null
+ }
+]
