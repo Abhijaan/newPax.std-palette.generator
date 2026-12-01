@@ -46,7 +46,7 @@ export const OUTPUTS = [
   {
     id: 'notification', platform: 'android', label: 'Notification icon',
     meta: s => `${s.monoColor === '#000000' ? 'Black' : 'White'} · 24 dp · ${{ xml: 'Vector XML', svg: 'SVG', png: 'PNG set' }[s.format]}`,
-    defaults: { background: false, backgroundColor: '#FFFFFF', padding: 0.08, scale: 1, offsetX: 0, offsetY: 0, monoColor: '#FFFFFF', threshold: 60, invert: false, roles: {}, erase: [], tolerance: 24, resourceName: 'ic_stat_notification', format: 'xml' },
+    defaults: { background: false, backgroundColor: '#FFFFFF', padding: 0.08, scale: 1, offsetX: 0, offsetY: 0, monoColor: '#FFFFFF', threshold: 60, invert: false, roles: {}, erase: [], tolerance: 24, resourceName: 'ic_stat_notification', format: 'xml', fitVisible: true, visibleBox: null },
     formats: ['xml', 'png', 'svg'],
     canvas: () => ({ w: NOTIFICATION_DP, h: NOTIFICATION_DP }),
     sizeLabel: () => '24 × 24 dp · one colour on transparent',
@@ -96,10 +96,16 @@ export function defaultSettings() {
 export function artworkRect(output, settings, artSize, outWidth) {
   const { w, h } = output.canvas(settings);
   const k = outWidth ? outWidth / w : 1;
-  return placeArtwork({
-    srcW: artSize.w, srcH: artSize.h, boxW: w * k, boxH: h * k,
+  const place = (srcW, srcH) => placeArtwork({
+    srcW, srcH, boxW: w * k, boxH: h * k,
     padding: settings.padding, scale: settings.scale, offsetX: settings.offsetX, offsetY: settings.offsetY
   });
+  // Notification icon: fit the part that stays visible after cut-outs, not the whole logo.
+  const visible = output.mono && settings.fitVisible && settings.visibleBox;
+  if (!visible) return place(artSize.w, artSize.h);
+  const r = place(visible.w, visible.h);
+  const s = r.w / visible.w;
+  return { x: r.x - visible.x * s, y: r.y - visible.y * s, w: artSize.w * s, h: artSize.h * s };
 }
 
 /** Pixel width of a PNG export, from the resolution chips (1× to 4× or custom). */

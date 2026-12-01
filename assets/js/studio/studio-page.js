@@ -16,7 +16,7 @@ import { OUTPUTS, SPLASH, IOS_CORNER, outputById, defaultSettings, artworkRect, 
 import { roleFor } from './mono.js';
 import { prepareSource, listLayers, deleteLayer, toggleLayerHidden, cleanSvg } from './svg-source.js';
 import { artworkSize, rasterizeArtwork } from './artwork.js';
-import { outputSvg, outputCanvas, outputPng, exportFiles, contextSvg } from './render.js';
+import { outputSvg, outputCanvas, outputPng, exportFiles, contextSvg, prepareMono } from './render.js';
 import { findBackgroundPoint } from './flood.js';
 import { VectorExportError } from './android-vector.js';
 import { traceImage } from '../vector/trace-image.js';
@@ -157,6 +157,8 @@ async function renderStage() {
       : 'Click a shape to select · Delete removes · Drag to move · Snaps to centre';
 
   if (!art) { host.replaceChildren(); return; }
+  await prepareMono(output, settings, art);
+  if (token !== renderToken) return;
 
   if (ui.view === 'context' && output.contextLabel) {
     const result = await contextSvg(output, settings, art, { tint: shade(600) });
@@ -483,6 +485,7 @@ function renderInspector() {
       h('p', { class: 'muted small' }, 'Android uses white icons in the status bar and tints them in notifications. Transparent areas stay transparent.'),
       slider(art.kind === 'svg' ? 'Shapes lighter than this become cut-outs' : 'Pixels lighter than this are removed', settings.threshold, { min: 0, max: 100, onInput: v => setSetting('threshold', v), onCommit: () => renderInspector() }),
       toggle('Invert (swap filled and cut-out areas)', settings.invert, v => setSetting('invert', v, { inspector: true })),
+      toggle('Fit visible shapes (size the icon to what is not cut out)', settings.fitVisible, v => setSetting('fitVisible', v, { inspector: true })),
       roleCount ? h('button', { type: 'button', class: 'link-btn', onclick: () => commit(() => { settings.roles = {}; }) }, `Reset ${roleCount} manual ${roleCount === 1 ? 'choice' : 'choices'}`) : null));
   }
 
