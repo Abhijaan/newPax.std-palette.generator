@@ -23,7 +23,7 @@ export const OUTPUTS = [
   {
     id: 'splash', platform: 'android', label: 'Splash icon',
     meta: s => `${s.background ? 240 : 288} dp · ${s.format.toUpperCase()}`,
-    defaults: { background: false, backgroundColor: '#FFFFFF', radius: 0, padding: 0, scale: 1, offsetX: 0, offsetY: 0, format: 'xml', resolution: 1, customSize: 576 },
+    defaults: { background: false, backgroundColor: '#FFFFFF', bgArea: 'full', radius: 0, padding: 0, scale: 1, offsetX: 0, offsetY: 0, format: 'xml', resolution: 1, customSize: 576 },
     // xml = Android Vector Drawable, svg = flattened Android-safe SVG.
     formats: ['xml', 'svg', 'png'],
     canvas: s => { const side = s.background ? SPLASH.withBackground : SPLASH.plain; return { w: side, h: side }; },
@@ -116,6 +116,9 @@ export function pngWidth(output, settings) {
 }
 
 /** Background colour to draw, or null for transparent. */
+/** Splash: true when the icon background is drawn only inside the safe zone. */
+export const safeZoneBackground = (output, settings) => output.id === 'splash' && Boolean(settings.background) && settings.bgArea === 'safe';
+
 export const backgroundOf = (output, settings) => (!output.mono && (output.forceBackground || settings.background) ? settings.backgroundColor : null);
 
 /** Outputs edited as pixels: the Brand icon always, the notification icon when the logo is a PNG. */

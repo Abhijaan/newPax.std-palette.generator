@@ -33,8 +33,14 @@ export function artworkMarkup(art, rect, { forExport = false } = {}) {
  * @param {number} [o.radius=0] Corner radius in canvas units (clips the artwork too).
  * @param {string} o.art Artwork markup from `artworkMarkup`.
  * @param {number} [o.outputWidth] Pixel width written on the root (defaults to width).
+ * @param {number} [o.bgInset=0] Draw the background inset by this much on every side, without clipping the artwork.
  */
-export function canvasSvg({ width, height, background, radius = 0, art, outputWidth = width, outputHeight = height }) {
+export function canvasSvg({ width, height, background, radius = 0, art, outputWidth = width, outputHeight = height, bgInset = 0 }) {
+  if (bgInset > 0) {
+    const side = width - bgInset * 2;
+    const bgOnly = background ? `<rect x="${bgInset}" y="${bgInset}" width="${side}" height="${height - bgInset * 2}" rx="${radius}" fill="${background}"/>` : '';
+    return `<svg xmlns="${XMLNS}" width="${outputWidth}" height="${outputHeight}" viewBox="0 0 ${width} ${height}">${bgOnly}<g data-art="">${art}</g></svg>`;
+  }
   const clip = radius > 0
     ? `<defs><clipPath id="studio-canvas-clip"><rect width="${width}" height="${height}" rx="${radius}"/></clipPath></defs>`
     : '';

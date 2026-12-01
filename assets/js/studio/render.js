@@ -3,7 +3,7 @@
  * what you see on the canvas is what gets exported.
  */
 import { artworkMarkup, artworkSize, canvasSvg, composeRaster, erasedArtwork } from './artwork.js';
-import { artworkRect, backgroundOf, pngWidth, isRasterMode, NOTIFICATION_DENSITIES } from './outputs.js';
+import { artworkRect, backgroundOf, safeZoneBackground, SPLASH, pngWidth, isRasterMode, NOTIFICATION_DENSITIES } from './outputs.js';
 import { monoSvgBody, monoPixels, parseColour } from './mono.js';
 import { svgToCanvas } from '../core/snapshot.js';
 import { canvasToPng, readDataUrl } from '../core/files.js';
@@ -38,7 +38,9 @@ export function outputSvg(output, settings, art, { forExport = false, pixelWidth
     width: w, height: h,
     outputWidth: Math.round(w * scale), outputHeight: Math.round(h * scale),
     background: backgroundOf(output, settings),
-    radius: cornerRadius(output, settings, w),
+    ...(safeZoneBackground(output, settings)
+      ? { bgInset: w * (1 - SPLASH.safeWithBackground / SPLASH.withBackground) / 2, radius: cornerRadius(output, settings, w * SPLASH.safeWithBackground / SPLASH.withBackground) }
+      : { radius: cornerRadius(output, settings, w) }),
     art: artworkMarkup(art, rect, { forExport })
   });
 }

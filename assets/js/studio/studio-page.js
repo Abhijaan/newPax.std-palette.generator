@@ -12,7 +12,7 @@ import { store, subscribe, shade } from '../core/store.js';
 import { createZip } from '../core/zip.js';
 import { snapToCentre, clamp, canvasToArtwork } from './geometry.js';
 import { createHistory } from './history.js';
-import { OUTPUTS, SPLASH, IOS_CORNER, outputById, defaultSettings, artworkRect, pngWidth, isRasterMode } from './outputs.js';
+import { OUTPUTS, SPLASH, IOS_CORNER, outputById, defaultSettings, artworkRect, pngWidth, isRasterMode, safeZoneBackground } from './outputs.js';
 import { roleFor } from './mono.js';
 import { prepareSource, listLayers, deleteLayer, toggleLayerHidden, cleanSvg } from './svg-source.js';
 import { artworkSize, rasterizeArtwork } from './artwork.js';
@@ -170,14 +170,15 @@ async function renderStage() {
   }
 
   const size = displaySize(output, settings);
-  const transparent = output.mono || !(output.forceBackground || settings.background);
+  const safeBg = safeZoneBackground(output, settings);
+  const transparent = output.mono || safeBg || !(output.forceBackground || settings.background);
   const lightChecker = output.mono && settings.monoColor === '#000000';
   const frame = h('div', { class: `stage-frame${transparent ? (lightChecker ? ' checker-light' : ' checker') : ''}${raster && ui.eraser ? ' erasing' : ''}`, id: 'stageFrame', tabindex: '0', 'aria-label': `${output.label} canvas` });
   frame.style.width = `${size.width}px`;
   frame.style.height = `${size.height}px`;
   frame.style.transform = `scale(${ui.zoom})`;
   const masked = output.platform === 'ios' && output.id !== 'island' && ui.overlays.mask;
-  frame.style.borderRadius = masked ? `${IOS_CORNER * 100}%` : output.roundCorners ? `${settings.radius}%` : '0';
+  frame.style.borderRadius = masked ? `${IOS_CORNER * 100}%` : output.roundCorners && !safeBg ? `${settings.radius}%` : '0';
 
   if (raster) {
     const canvas = await outputCanvas(output, settings, art, Math.round(size.width * devicePixelRatio));
@@ -562,12 +563,21 @@ function renderInspector() {
 
   const bgSection = [];
   if (!output.forceBackground) bgSection.push(toggle(output.id === 'splash' ? 'Use icon background (240 dp canvas)' : 'Fill background', settings.background, v => setSetting('background', v, { inspector: true })));
+  if (output.id === 'splash' && settings.background) {
+    bgSection.push(chips([['full', 'Full canvas'], ['safe', 'Safe zone only']], settings.bgArea || 'full', v => {
+      const s = settingsOf(ui.active);
+      if (v === 'safe' && s.bgArea !== 'safe' && !s.radius) s.radius = 50;
+      setSetting('bgArea', v, { inspector: true });
+    }, 'Background area'));
+  }
   if (output.forceBackground || settings.background) bgSection.push(colourPicker('Background', settings.backgroundColor, v => setSetting('backgroundColor', v, { inspector: true })));
   if (output.forceBackground) bgSection.push(h('p', { class: 'muted small' }, 'App Store icons must be opaque, so a background is always used.'));
   if (output.roundCorners) {
     bgSection.push(slider('Round corners', settings.radius, { min: 0, max: 50, onInput: v => setSetting('radius', v), onCommit: () => renderInspector() }));
     if (output.id === 'splash' && settings.radius > 0) {
-      bgSection.push(h('p', { class: 'muted small' }, settings.background
+      bgSection.push(h('p', { class: 'muted small' }, safeZoneBackground(output, settings)
+        ? 'Rounds the safe-zone background. 50% makes a circle that matches the Android 12 crop.'
+        : settings.background
         ? 'Rounds the icon background. Android 12 and newer crop splash icons to a circle, so the corners show on older Android versions and custom splash screens.'
         : 'Without an icon background, rounding trims the artwork corners.'));
     }
