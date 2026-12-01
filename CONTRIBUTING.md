@@ -15,6 +15,7 @@ Read `docs/ARCHITECTURE.md` first. The short version: pure logic in its own modu
 
 ```bash
 npm run check
+npm run stamp   # before deploying: versions every CSS/JS file so browsers don't use stale copies
 ```
 
 Then a two-minute browser pass (Chrome and Safari if possible):

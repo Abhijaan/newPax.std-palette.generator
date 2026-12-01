@@ -10,6 +10,18 @@ python3 -m http.server 8000
 
 Open <http://localhost:8000>. (Or double-click `run-local.command` on macOS.) Opening `index.html` as a file will not work, because the app uses ES modules.
 
+## Deploying (GitHub Pages or any static host)
+
+Run this before every deploy, then commit `index.html` with your changes:
+
+```bash
+npm run stamp
+```
+
+GitHub Pages tells browsers to keep files for 10 minutes. Without stamping, people can get a new `index.html` with old JavaScript (for example, a tab that shows but does nothing). `npm run stamp` gives every CSS and JavaScript file a version based on its content (`?v=…`) and writes an import map into `index.html`, so a deploy always loads every changed file. Unchanged files keep their version and stay cached.
+
+Needs a browser with import map support (Chrome/Edge 89+, Safari 16.4+, Firefox 108+). Older browsers still run the app, just without the cache-busting.
+
 ## Checks
 
 **Converter test bench:** open <http://localhost:8000/tests/bench/> with the server running. It traces every image in `tests/fixtures/` and scores the SVG against the true shapes (average overlap per colour). Run it before and after any change to the converter. Add your own images by putting them in `tests/fixtures/` and listing them in `manifest.json` (`truth` can be null). Settings can be tried from the URL, e.g. `?detail=0.4&corners=70`.
