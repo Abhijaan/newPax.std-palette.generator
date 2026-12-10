@@ -40,3 +40,10 @@
 /* The phone is drawn at the app's real 440 px width and scaled down to fit. */
 .phone-scale { zoom: .8; }
 @media (max-width: 700px) { .phone-scale { zoom: .7; } }
+
+/* Brand colour from the logo */
+.logo-colours { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 12px; }
+.logo-swatch { width: 26px; height: 26px; padding: 0; border-radius: 7px; border: 1px solid var(--b200); cursor: pointer; }
+.logo-swatch.active { outline: 2px solid var(--b400); outline-offset: 2px; }
+.seed-row .eyedropper-btn { height: 48px; min-width: 48px; border-radius: 10px; }
+.seed-row .eyedropper-btn svg { fill: currentColor; stroke: none; }

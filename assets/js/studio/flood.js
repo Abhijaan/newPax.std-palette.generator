@@ -83,3 +83,29 @@ export function findBackgroundPoint(pixels, width, height, tolerance) {
   }
   return best;
 }
+
+/** Indices of every pixel (connected or not) within `tolerance` of the colour at (x, y). */
+export function colourRegion(pixels, width, height, x, y, tolerance) {
+  x = Math.round(x);
+  y = Math.round(y);
+  if (x < 0 || y < 0 || x >= width || y >= height) return new Int32Array(0);
+  const start = (y * width + x) * 4;
+  if (pixels[start + 3] < 24) return new Int32Array(0);
+  const [r, g, b] = [pixels[start], pixels[start + 1], pixels[start + 2]];
+  const tol = Math.max(0, Number(tolerance) || 0) * 2.55;
+  const found = new Int32Array(width * height);
+  let count = 0;
+  for (let index = 0; index < width * height; index += 1) {
+    const i = index * 4;
+    if (pixels[i + 3] >= 24 && Math.abs(pixels[i] - r) <= tol && Math.abs(pixels[i + 1] - g) <= tol && Math.abs(pixels[i + 2] - b) <= tol) found[count++] = index;
+  }
+  return found.subarray(0, count);
+}
+
+/** The region an eraser point removes: connected pixels, or every pixel of that colour when `all` is set. */
+export function eraseRegion(pixels, width, height, point, tolerance) {
+  const x = point.u * (width - 1);
+  const y = point.v * (height - 1);
+  const tol = point.tol ?? tolerance;
+  return point.all ? colourRegion(pixels, width, height, x, y, tol) : connectedRegion(pixels, width, height, x, y, tol);
+}

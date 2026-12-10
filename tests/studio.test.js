@@ -121,3 +121,24 @@ test('splash and brand icon offer rounded corners, other outputs do not', () => 
   assert.deepEqual(rounded.sort(), ['brand', 'splash']);
   assert.equal(outputById('splash').defaults.radius, 0);
 });
+
+/* ---------- eraser with confirmation, crop ---------- */
+import { colourRegion, eraseRegion } from '../assets/js/studio/flood.js';
+import { defaultCrop } from '../assets/js/studio/artwork.js';
+
+test('eraseRegion: connected by default, every matching pixel with all', () => {
+  // 6 × 1 row: red, white, red, red, white, blue
+  const row = [[255, 0, 0], [255, 255, 255], [255, 0, 0], [255, 0, 0], [255, 255, 255], [0, 0, 255]];
+  const pixels = new Uint8ClampedArray(row.flatMap(c => [...c, 255]));
+  const point = { u: 0, v: 0 };
+  assert.equal(eraseRegion(pixels, 6, 1, point, 10).length, 1);
+  assert.equal(eraseRegion(pixels, 6, 1, { ...point, all: true }, 10).length, 3);
+  assert.equal(colourRegion(pixels, 6, 1, 5, 0, 10).length, 1);
+});
+
+test('defaultCrop: square and circle are centred 1:1 boxes; free starts with the whole artwork', () => {
+  const sq = defaultCrop('square', { w: 400, h: 200 });
+  assert.deepEqual({ x: sq.x, y: sq.y, w: sq.w, h: sq.h }, { x: 0.25, y: 0, w: 0.5, h: 1 });
+  assert.equal(defaultCrop('circle', { w: 100, h: 300 }).h * 300, 100);
+  assert.deepEqual(defaultCrop('rect', { w: 10, h: 10 }), { shape: 'rect', x: 0, y: 0, w: 1, h: 1 });
+});

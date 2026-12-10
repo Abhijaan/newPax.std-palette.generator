@@ -10,6 +10,7 @@
     "imports": {
       "./assets/js/core/crc32.js": "./assets/js/core/crc32.js?v=a31cba5cef",
       "./assets/js/core/dom.js": "./assets/js/core/dom.js?v=76023f022b",
+      "./assets/js/core/eyedropper.js": "./assets/js/core/eyedropper.js?v=e986f15536",
       "./assets/js/core/files.js": "./assets/js/core/files.js?v=2f16484bb5",
       "./assets/js/core/png.js": "./assets/js/core/png.js?v=b8091f3155",
       "./assets/js/core/snapshot.js": "./assets/js/core/snapshot.js?v=067fdbbf21",
@@ -20,36 +21,36 @@
       "./assets/js/palette-exporters.js": "./assets/js/palette-exporters.js?v=d1928936dc",
       "./assets/js/palette/contrast.js": "./assets/js/palette/contrast.js?v=d978d936b8",
       "./assets/js/palette/palette-files.js": "./assets/js/palette/palette-files.js?v=d08e307b07",
-      "./assets/js/palette/palette-page.js": "./assets/js/palette/palette-page.js?v=f293e52c8c",
+      "./assets/js/palette/palette-page.js": "./assets/js/palette/palette-page.js?v=206e41b859",
       "./assets/js/palette/preview-tokens.js": "./assets/js/palette/preview-tokens.js?v=37ebb841df",
-      "./assets/js/studio/android-vector.js": "./assets/js/studio/android-vector.js?v=b5f82a85db",
-      "./assets/js/studio/artwork.js": "./assets/js/studio/artwork.js?v=ac8a48aaa7",
-      "./assets/js/studio/flood.js": "./assets/js/studio/flood.js?v=dcc9099d62",
+      "./assets/js/studio/android-vector.js": "./assets/js/studio/android-vector.js?v=9ea0b4ab53",
+      "./assets/js/studio/artwork.js": "./assets/js/studio/artwork.js?v=b987c30bfe",
+      "./assets/js/studio/flood.js": "./assets/js/studio/flood.js?v=c91d7a07c2",
       "./assets/js/studio/geometry.js": "./assets/js/studio/geometry.js?v=cb9221b5a4",
       "./assets/js/studio/history.js": "./assets/js/studio/history.js?v=a6e80404db",
       "./assets/js/studio/mono.js": "./assets/js/studio/mono.js?v=ddf8f958e4",
       "./assets/js/studio/outputs.js": "./assets/js/studio/outputs.js?v=ec9f28648b",
-      "./assets/js/studio/render.js": "./assets/js/studio/render.js?v=e09ef9c762",
-      "./assets/js/studio/studio-page.js": "./assets/js/studio/studio-page.js?v=2654443d16",
+      "./assets/js/studio/render.js": "./assets/js/studio/render.js?v=26a33d8bf6",
+      "./assets/js/studio/studio-page.js": "./assets/js/studio/studio-page.js?v=ee76b11b67",
       "./assets/js/studio/svg-source.js": "./assets/js/studio/svg-source.js?v=31b37faa6c",
       "./assets/js/studio/templates.js": "./assets/js/studio/templates.js?v=426ce4cb9d",
       "./assets/js/vector/fit.js": "./assets/js/vector/fit.js?v=7b046ef1fd",
       "./assets/js/vector/pathdata.js": "./assets/js/vector/pathdata.js?v=8fd84c1c34",
-      "./assets/js/vector/quantize.js": "./assets/js/vector/quantize.js?v=6b83e83958",
+      "./assets/js/vector/quantize.js": "./assets/js/vector/quantize.js?v=032dd6cbe0",
       "./assets/js/vector/regularize.js": "./assets/js/vector/regularize.js?v=9b629d2489",
-      "./assets/js/vector/trace-image.js": "./assets/js/vector/trace-image.js?v=468aee689d",
+      "./assets/js/vector/trace-image.js": "./assets/js/vector/trace-image.js?v=8428c0c5d6",
       "./assets/js/vector/trace.js": "./assets/js/vector/trace.js?v=96d5cfd525",
-      "./assets/js/vector/vector-page.js": "./assets/js/vector/vector-page.js?v=abfe1e143a",
-      "./assets/js/vector/vectorize.js": "./assets/js/vector/vectorize.js?v=9e4a35af2e"
+      "./assets/js/vector/vector-page.js": "./assets/js/vector/vector-page.js?v=b956b8ae3d",
+      "./assets/js/vector/vectorize.js": "./assets/js/vector/vectorize.js?v=3b89965af5"
     }
   }
   </script>
   <!-- /stamp:importmap -->
   <title>New Pax App Studio</title>
   <link rel="stylesheet" href="assets/css/app.css?v=839835f06e">
-  <link rel="stylesheet" href="assets/css/palette.css?v=83ddbd8360">
+  <link rel="stylesheet" href="assets/css/palette.css?v=9f4b6d8b8f">
   <link rel="stylesheet" href="assets/css/home-preview.css?v=a1165ca4fc">
-  <link rel="stylesheet" href="assets/css/studio.css?v=7f63d955fe">
+  <link rel="stylesheet" href="assets/css/studio.css?v=e8f477eb97">
   <link rel="stylesheet" href="assets/css/vector.css?v=8626a8d1b8">
 </head>
 <body>
@@ -75,8 +76,10 @@
       <div class="seed-row">
         <input type="color" id="seedPicker" value="#20294F" aria-label="Pick the brand color">
         <input id="seedHex" class="seed-hex" value="#20294F" spellcheck="false" autocomplete="off" aria-describedby="fallbackNote">
+        <span id="seedDropper"></span>
         <button class="btn" id="resetBtn" type="button">Reset</button>
       </div>
+      <div class="logo-colours" id="logoColours"></div>
       <p class="warn" id="fallbackNote" hidden>Very dark colour: the default grey palette is used.</p>
     </div>
 
@@ -216,7 +219,8 @@
     <section class="insp-section"><h3>Colours</h3><div class="chips" id="vecColours" role="group" aria-label="Number of colours"></div></section>
     <section class="insp-section"><h3>Background</h3><div class="chips" id="vecBackground" role="group" aria-label="Background"></div>
       <label class="toggle"><input type="checkbox" id="vecSmooth" checked><span>Smooth edges (enlarges small images before tracing)</span></label>
-      <label class="toggle"><input type="checkbox" id="vecShapes" checked><span>Detect circles, ellipses and rectangles</span></label></section>
+      <label class="toggle"><input type="checkbox" id="vecShapes" checked><span>Detect circles, ellipses and rectangles</span></label>
+      <label class="toggle"><input type="checkbox" id="vecShadows" checked><span>Remove drop shadows</span></label></section>
     <section class="insp-section">
       <label class="slider"><span class="slider-head"><span>Simplify · more detail to fewer nodes</span><span class="slider-value" id="vecDetailValue"></span></span><input type="range" id="vecDetail" min="0.2" max="3" step="0.1"></label>
       <label class="slider"><span class="slider-head"><span>Corner sensitivity · more corners to fewer</span><span class="slider-value" id="vecCornersValue"></span></span><input type="range" id="vecCorners" min="15" max="135" step="5"></label>

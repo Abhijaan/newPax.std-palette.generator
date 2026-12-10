@@ -18,6 +18,76 @@ export function samplePixels(pixels, alphaCut = 128, limit = 40000) {
 }
 
 /**
+ * Samples from flat areas only: pixels that match their neighbours `reach`
+ * pixels away. Edge blends, drop shadows and JPEG noise sit on gradients, so
+ * they barely vote. Each coarse colour is capped at `perBucket` samples so a
+ * big white background cannot drown out a small logo colour.
+ * Falls back to `samplePixels` when too few flat pixels exist.
+ */
+export function flatSamples(pixels, width, height, { reach = 1, maxDiff = 20, perBucket = 2500, alphaCut = 128 } = {}) {
+  const mask = flatMask(pixels, width, height, { reach, maxDiff, alphaCut });
+  const flat = [];
+  for (let i = 0; i < mask.length; i += 1) if (mask[i]) flat.push(i * 4);
+  if (flat.length < 200) return samplePixels(pixels, alphaCut);
+  const key = o => (pixels[o] >> 4) << 8 | (pixels[o + 1] >> 4) << 4 | (pixels[o + 2] >> 4);
+  const counts = new Map();
+  for (const o of flat) counts.set(key(o), (counts.get(key(o)) || 0) + 1);
+  const seen = new Map();
+  const out = [];
+  for (const o of flat) {
+    const k = key(o);
+    const n = (seen.get(k) || 0) + 1;
+    seen.set(k, n);
+    const step = Math.max(1, Math.ceil(counts.get(k) / perBucket));
+    if (n % step === 0) out.push([pixels[o], pixels[o + 1], pixels[o + 2]]);
+  }
+  return out;
+}
+
+/** 1 for opaque pixels that match their neighbours `reach` pixels away (inside a flat colour area). */
+export function flatMask(pixels, width, height, { reach = 1, maxDiff = 20, alphaCut = 128 } = {}) {
+  const r = Math.max(1, Math.round(reach));
+  const mask = new Uint8Array(width * height);
+  const near = (o, q) => pixels[q + 3] >= alphaCut
+    && Math.abs(pixels[o] - pixels[q]) <= maxDiff && Math.abs(pixels[o + 1] - pixels[q + 1]) <= maxDiff && Math.abs(pixels[o + 2] - pixels[q + 2]) <= maxDiff;
+  for (let y = r; y < height - r; y += 1) for (let x = r; x < width - r; x += 1) {
+    const i = y * width + x;
+    const o = i * 4;
+    if (pixels[o + 3] < alphaCut) continue;
+    if (near(o, o - r * 4) && near(o, o + r * 4) && near(o, o - r * width * 4) && near(o, o + r * width * 4)
+      && near(o, o - r * (width + 1) * 4) && near(o, o + r * (width + 1) * 4)) mask[i] = 1;
+  }
+  return mask;
+}
+
+/**
+ * Typical width in pixels of a hard colour edge (median over strong
+ * horizontal transitions). About 2 for a clean logo; larger for a blurry,
+ * upscaled or heavily compressed one. 0 when no strong edge is found.
+ */
+export function edgeWidth(pixels, width, height, { flatDiff = 10, strong = 80 } = {}) {
+  const runs = [];
+  const diff = (o, q) => Math.max(Math.abs(pixels[o] - pixels[q]), Math.abs(pixels[o + 1] - pixels[q + 1]), Math.abs(pixels[o + 2] - pixels[q + 2]));
+  const flatAt = (x, y) => {
+    const o = (y * width + x) * 4;
+    return (x === width - 1 || diff(o, o + 4) < flatDiff) && (y === height - 1 || diff(o, o + width * 4) < flatDiff);
+  };
+  for (let y = 0; y < height; y += 2) {
+    let x = 0;
+    while (x < width) {
+      if (flatAt(x, y)) { x += 1; continue; }
+      const start = x;
+      while (x < width && !flatAt(x, y)) x += 1;
+      if (start > 0 && x < width && diff((y * width + start - 1) * 4, (y * width + x) * 4) > strong) runs.push(x - start);
+      if (runs.length > 20000) break;
+    }
+  }
+  if (runs.length < 20) return 0;
+  runs.sort((a, b) => a - b);
+  return runs[runs.length >> 1];
+}
+
+/**
  * k-means with deterministic farthest-point seeding.
  * @returns {{centres: number[][], error: number}} error = mean distance to the nearest centre.
  */
@@ -55,8 +125,18 @@ export function kmeans(samples, k, iterations = 12) {
     centres.forEach((c, i) => { const s = sums[i]; if (s[3]) { c[0] = s[0] / s[3]; c[1] = s[1] / s[3]; c[2] = s[2] / s[3]; } });
   }
   let error = 0;
-  for (let i = 0; i < samples.length; i += 1) error += Math.sqrt(dist2(samples[i], centres[assign[i]]));
-  return { centres: centres.map(c => c.map(Math.round)), error: error / samples.length };
+  const clusterSum = centres.map(() => 0);
+  const clusterCount = centres.map(() => 0);
+  for (let i = 0; i < samples.length; i += 1) {
+    const d = Math.sqrt(dist2(samples[i], centres[assign[i]]));
+    error += d;
+    clusterSum[assign[i]] += d;
+    clusterCount[assign[i]] += 1;
+  }
+  // Worst mean error of any cluster that holds a real share of the samples.
+  let worst = 0;
+  centres.forEach((_, c) => { if (clusterCount[c] >= samples.length * 0.004) worst = Math.max(worst, clusterSum[c] / clusterCount[c]); });
+  return { centres: centres.map(c => c.map(Math.round)), error: error / samples.length, worst };
 }
 
 /**
@@ -66,10 +146,11 @@ export function kmeans(samples, k, iterations = 12) {
 export function choosePalette(samples, count = 'auto', maxAuto = 8) {
   if (!samples.length) return [];
   if (count !== 'auto') return mergeClose(kmeans(samples, Number(count)).centres);
+  // Keep adding colours while some cluster still mixes clearly different colours.
   let result = kmeans(samples, 1);
-  for (let k = 2; k <= maxAuto && result.error > 7; k += 1) {
+  for (let k = 2; k <= maxAuto && (result.error > 7 || result.worst > 14); k += 1) {
     const next = kmeans(samples, k);
-    if (result.error - next.error < 1.2) break; // more colours stopped helping
+    if (result.error - next.error < 1.2 && result.worst - next.worst < 4) break; // more colours stopped helping
     result = next;
   }
   return mergeClose(result.centres);

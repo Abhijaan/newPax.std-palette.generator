@@ -45,9 +45,11 @@ Tests cover the palette engine and exporters (unchanged), the Home preview colou
 2. Pick an output on the left. The canvas and right panel show only what that output needs.
 3. SVG logos: click a shape on the canvas (or in Layers) to select it, press Delete to remove it, or Hide to leave it out of exports. "Find background" highlights a likely background and asks before removing it.
 4. Drag the artwork to move it; it snaps to the centre. Arrow keys nudge it (Shift for bigger steps). Ctrl/Cmd+Z undoes, Ctrl/Cmd+Shift+Z redoes.
-5. Brand icon + Welcome: turn on the eraser and click flat areas to remove them, or use Auto-erase. The Welcome screen tab shows the icon on the fixed welcome layout; only its background colour changes.
-6. Notification icon: pick White or Black. Shapes lighter than the threshold become cut-outs (holes), the rest are filled. Click any shape and switch it between Fill and Cut out (or press X), hide or delete it. PNG logos use the same threshold on pixels, plus the eraser. The Status bar tab shows the icon in the status bar and tinted with the brand colour in notification cards.
-7. Copy image / Download PNG save exactly what the stage shows. Export this asset downloads the real file(s).
+5. Brand icon + Welcome (and the splash icon with a PNG logo): use Auto-erase, then turn on the eraser for leftovers. A click highlights what would go in red; tick "Same colour everywhere" to include enclosed bits, then Remove (Enter) or Cancel (Esc). The Welcome screen tab shows the icon on the fixed welcome layout; only its background colour changes.
+6. Crop (splash and Brand icon): pick Square, Circle or Free, drag the box, Apply. The crop is baked into every export; Android vectors keep it as a clip path.
+7. Colours: every colour field has an eyedropper (Chrome and Edge) and swatches taken from the logo. On the Palette tab, click a logo swatch to use it as the brand colour.
+8. Notification icon: pick White or Black. Shapes lighter than the threshold become cut-outs (holes), the rest are filled. Click any shape and switch it between Fill and Cut out (or press X), hide or delete it. PNG logos use the same threshold on pixels, plus the eraser. The Status bar tab shows the icon in the status bar and tinted with the brand colour in notification cards.
+9. Copy image / Download PNG save exactly what the stage shows. Export this asset downloads the real file(s).
 
 **PNG to SVG**
 1. Drop, paste (Ctrl+V) or upload a PNG. Best for logos, icons, text and flat graphics; photos will not trace well.

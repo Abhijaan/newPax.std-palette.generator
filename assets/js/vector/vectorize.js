@@ -9,7 +9,7 @@
  * bottom, and each layer also covers the areas of the layers above it, so
  * shapes never leave hairline gaps between colours.
  */
-import { blendCandidates, borderColour, choosePalette, labelPixels, samplePixels, toHex } from './quantize.js';
+import { blendCandidates, borderColour, choosePalette, labelPixels, samplePixels, flatSamples, edgeWidth, toHex } from './quantize.js';
 import { loopArea, traceMask } from './trace.js';
 import { densify, detectShape, fitLoop, fittedPath } from './fit.js';
 import { regularize } from './regularize.js';
@@ -27,9 +27,10 @@ export const PRESETS = {
  * @param {{data: Uint8ClampedArray, width: number, height: number}} image Working image (possibly upscaled).
  * @param {{colours: 'auto'|number, removeBackground: 'auto'|boolean}} options
  */
-export function analyse(image, { colours = 'auto', removeBackground = 'auto', scale = 1 } = {}) {
+export function analyse(image, { colours = 'auto', removeBackground = 'auto', scale = 1, removeShadows = true } = {}) {
   const { data, width, height } = image;
-  const samples = samplePixels(data);
+  const samples = flatSamples(data, width, height, { reach: scale });
+  const blur = edgeWidth(data, width, height);
   let palette = choosePalette(samples, colours);
   let labels = labelPixels(data, palette);
   if (colours === 'auto') {
@@ -37,29 +38,46 @@ export function analyse(image, { colours = 'auto', removeBackground = 'auto', sc
     // Candidates: colours between two bigger colours, or any small colour (edge blends against several neighbours).
     const share = i => labels.reduce((n, l) => n + (l === i ? 1 : 0), 0) / labels.length;
     const lineBlends = blendCandidates(palette, samples);
-    const thin = palette.map((_, i) => i).filter(i => {
-      if (palette.length < 2) return false;
-      const thickness = averageThickness(labels, width, height, i) / scale;
-      return thickness < 1.6 && (lineBlends.includes(i) || share(i) < 0.08);
-    });
-    if (thin.length) {
-      palette = palette.filter((_, i) => !thin.includes(i));
-      labels = labelPixels(data, palette);
+    // Per piece, not per colour: a halo around text dissolves into its neighbours,
+    // while a thick area of the same colour (a drop shadow, a real grey) stays.
+    const candidates = palette.length < 2 ? [] : palette.map((_, i) => i).filter(i => lineBlends.includes(i) || share(i) < 0.08);
+    // Blurry sources have wider blend bands, so the 'thin' limit follows the measured edge width.
+    const thinLimit = Math.max(1.6 * scale, 0.6 * blur);
+    for (const i of candidates) dissolveThinParts(data, labels, palette, width, height, i, thinLimit);
+    const left = palette.map((_, i) => labels.some(l => l === i));
+    if (left.includes(false)) {
+      const remap = [];
+      let n = 0;
+      left.forEach((keep, i) => { remap[i] = keep ? n++ : -1; });
+      palette = palette.filter((_, i) => left[i]);
+      for (let p = 0; p < labels.length; p += 1) if (labels[p] >= 0) labels[p] = remap[labels[p]];
     }
   }
 
-  const area = new Array(palette.length).fill(0);
   let transparent = 0;
-  for (let i = 0; i < labels.length; i += 1) { if (labels[i] < 0) transparent += 1; else area[labels[i]] += 1; }
-
+  for (let i = 0; i < labels.length; i += 1) if (labels[i] < 0) transparent += 1;
   const hasTransparency = transparent > labels.length * 0.01;
   const shouldRemove = removeBackground === true || (removeBackground === 'auto' && !hasTransparency);
   const background = shouldRemove ? borderColour(labels, width, height) : -1;
 
+  // Drop shadows become background (or transparent when the source has no background).
+  let shadowPixels = 0;
+  if (removeShadows && colours === 'auto' && (background >= 0 || hasTransparency)) {
+    const shadow = findShadowPixels(labels, palette, width, height, background, scale, blur);
+    for (const i of shadow) labels[i] = background;
+    shadowPixels = shadow.length;
+  }
+
+  const area = new Array(palette.length).fill(0);
+  for (let i = 0; i < labels.length; i += 1) if (labels[i] >= 0) area[labels[i]] += 1;
+
   return {
     width, height, labels,
     background,
-    colours: palette.map((rgb, index) => ({ index, hex: toHex(rgb), area: area[index] / labels.length }))
+    shadowPixels,
+    blur,
+    colours: coreColours(data, labels, palette, width, height, Math.max(1, Math.round(blur / 2)))
+      .map((rgb, index) => ({ index, hex: toHex(rgb), area: area[index] / labels.length }))
   };
 }
 
@@ -80,7 +98,9 @@ export function buildSvg(analysis, { detail = 0.9, corners = 55, specks = 4, sha
     .filter(c => c.index !== background && !edits[c.index]?.hidden && c.area > 0)
     .sort((a, b) => b.area - a.area); // biggest first = drawn at the bottom
 
-  const tolerance = Math.max(0.5, detail * scale * 0.5);
+  // Blurry sources wobble along straight edges; allow a looser fit in proportion to the extra blur.
+  const extraBlur = Math.max(0, (analysis.blur || 0) - 3 * scale);
+  const tolerance = Math.max(0.5, detail * scale * 0.5) + 0.25 * extraBlur;
   const shapeTolerance = Math.max(tolerance, 0.7 * scale);
   const cornerWindow = Math.max(3, Math.round(cornerWindowFactor * scale));
   const minArea = specks * scale * scale;
@@ -213,6 +233,147 @@ function shapeMarkup(shape, scale) {
 const round = n => Math.round(n * 100) / 100;
 
 /** Average stroke thickness of one colour in pixels: 2 × area ÷ outline length. */
+/**
+ * Drop shadows: grey pieces that sit where the logo's solid shapes would land
+ * if shifted a few pixels. Neighbouring grey pixels of any shade form one
+ * piece, so a soft shadow made of a dark band and a light rim is found whole.
+ * A piece counts when it touches the background, and shifting the solid
+ * (non-grey) shapes covers far more of it than leaving them in place.
+ * Text and grey parts inside a logo never line up like that.
+ * @returns {number[]} pixel indices that belong to drop shadows
+ */
+export function findShadowPixels(labels, palette, width, height, background, scale = 1, blur = 2) {
+  const grey = c => Math.max(...c) - Math.min(...c) < 28 && Math.min(...c) > 50;
+  const isGrey = palette.map((c, i) => i !== background && grey(c));
+  if (!isGrey.some(Boolean)) return [];
+  const solid = new Uint8Array(labels.length);
+  let solidCount = 0;
+  for (let i = 0; i < labels.length; i += 1) { const l = labels[i]; if (l >= 0 && l !== background && !isGrey[l]) { solid[i] = 1; solidCount += 1; } }
+  if (solidCount < 50) return [];
+  // Solid shapes, grown by the blur radius so a soft shadow edge still counts.
+  const grow = Math.max(1, Math.round(blur / 2));
+  const grown = new Uint8Array(labels.length);
+  for (let y = 0; y < height; y += 1) for (let x = 0; x < width; x += 1) {
+    if (!solid[y * width + x]) continue;
+    for (let dy = -grow; dy <= grow; dy += 1) {
+      const yy = y + dy;
+      if (yy < 0 || yy >= height) continue;
+      for (let dx = -grow; dx <= grow; dx += 1) { const xx = x + dx; if (xx >= 0 && xx < width) grown[yy * width + xx] = 1; }
+    }
+  }
+  const reach = Math.max(3, Math.round(12 * scale));
+  const step = Math.max(1, Math.round(scale));
+  const seen = new Uint8Array(labels.length);
+  const out = [];
+  for (let start = 0; start < labels.length; start += 1) {
+    if (seen[start] || labels[start] < 0 || !isGrey[labels[start]]) continue;
+    const piece = [];
+    let edges = 0;
+    let bgEdges = 0;
+    const stack = [start];
+    seen[start] = 1;
+    while (stack.length) {
+      const i = stack.pop();
+      piece.push(i);
+      const x = i % width;
+      const y = (i - x) / width;
+      for (const [ok, j] of [[x > 0, i - 1], [x < width - 1, i + 1], [y > 0, i - width], [y < height - 1, i + width]]) {
+        if (!ok) continue;
+        const l = labels[j];
+        if (l >= 0 && isGrey[l]) { if (!seen[j]) { seen[j] = 1; stack.push(j); } continue; }
+        edges += 1;
+        if (l === background || l < 0) bgEdges += 1;
+      }
+    }
+    if (piece.length < 30 * scale * scale || bgEdges < edges * 0.15) continue;
+    const sample = piece.length > 3000 ? piece.filter((_, k) => k % Math.ceil(piece.length / 3000) === 0) : piece;
+    const cover = (dx, dy) => {
+      let hit = 0;
+      for (const i of sample) {
+        const x = i % width - dx;
+        const y = (i - (i % width)) / width - dy;
+        if (x >= 0 && y >= 0 && x < width && y < height && grown[y * width + x]) hit += 1;
+      }
+      return hit / sample.length;
+    };
+    const still = cover(0, 0);
+    let best = 0;
+    for (let dy = -reach; dy <= reach; dy += step) for (let dx = -reach; dx <= reach; dx += step) {
+      if (Math.abs(dx) + Math.abs(dy) < 2 * step) continue;
+      best = Math.max(best, cover(dx, dy));
+    }
+    if (best > 0.55 && best - still > 0.25) for (const i of piece) out.push(i);
+  }
+  return out;
+}
+
+/**
+ * The true colour of each label, read from its interior (pixels whose
+ * neighbours `reach` away share the label). Thin, blurry strokes otherwise
+ * average in their edge blends and come out too light. Falls back to the
+ * clustered colour when a label has no interior.
+ */
+export function coreColours(pixels, labels, palette, width, height, reach = 1) {
+  const sums = palette.map(() => [0, 0, 0, 0]);
+  for (let y = reach; y < height - reach; y += 1) for (let x = reach; x < width - reach; x += 1) {
+    const i = y * width + x;
+    const l = labels[i];
+    if (l < 0 || labels[i - reach] !== l || labels[i + reach] !== l || labels[i - reach * width] !== l || labels[i + reach * width] !== l) continue;
+    const s = sums[l];
+    const o = i * 4;
+    s[0] += pixels[o]; s[1] += pixels[o + 1]; s[2] += pixels[o + 2]; s[3] += 1;
+  }
+  return palette.map((c, l) => (sums[l][3] >= 20 ? sums[l].slice(0, 3).map(v => v / sums[l][3]) : c));
+}
+
+/**
+ * Relabel every connected piece of colour `index` thinner than `maxThickness`
+ * pixels (2 × area / edge length) to the nearest colour that touches it.
+ * Edits `labels` in place.
+ */
+export function dissolveThinParts(pixels, labels, palette, width, height, index, maxThickness) {
+  const seen = new Uint8Array(labels.length);
+  const stack = [];
+  for (let start = 0; start < labels.length; start += 1) {
+    if (labels[start] !== index || seen[start]) continue;
+    const piece = [];
+    const touching = new Set();
+    let edges = 0;
+    stack.push(start);
+    seen[start] = 1;
+    while (stack.length) {
+      const i = stack.pop();
+      piece.push(i);
+      const x = i % width;
+      const y = (i - x) / width;
+      const visit = (ok, j) => {
+        if (!ok) { edges += 1; return; }
+        const l = labels[j];
+        if (l !== index) { edges += 1; if (l >= 0) touching.add(l); return; }
+        if (!seen[j]) { seen[j] = 1; stack.push(j); }
+      };
+      visit(x > 0, i - 1);
+      visit(x < width - 1, i + 1);
+      visit(y > 0, i - width);
+      visit(y < height - 1, i + width);
+    }
+    if (!touching.size || (2 * piece.length) / edges >= maxThickness) continue;
+    const options = [...touching];
+    for (const i of piece) {
+      const o = i * 4;
+      let best = options[0];
+      let bd = Infinity;
+      for (const c of options) {
+        const p = palette[c];
+        const d = (pixels[o] - p[0]) ** 2 + (pixels[o + 1] - p[1]) ** 2 + (pixels[o + 2] - p[2]) ** 2;
+        if (d < bd) { bd = d; best = c; }
+      }
+      labels[i] = best;
+    }
+  }
+  return labels;
+}
+
 export function averageThickness(labels, width, height, index) {
   let area = 0;
   let edges = 0;

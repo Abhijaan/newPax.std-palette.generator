@@ -9,7 +9,8 @@ import { generate, normalizeHex } from '../palette-engine.js';
 import { byId, guard, h, toast } from '../core/dom.js';
 import { copyPng, copyText, downloadBlob, downloadData } from '../core/files.js';
 import { elementToPng } from '../core/snapshot.js';
-import { store, update } from '../core/store.js';
+import { store, update, subscribe } from '../core/store.js';
+import { eyedropperButton } from '../core/eyedropper.js';
 import { previewTokens, primaryShadeFor } from './preview-tokens.js';
 import { AA_TEXT, contrastRatio, prefersLightText } from './contrast.js';
 import { PALETTE_FORMATS, paletteFile } from './palette-files.js';
@@ -113,8 +114,22 @@ function bindColourPair(pickerId, hexId, onValid) {
   });
 }
 
+/** Swatches of the logo's own colours (set when a logo is loaded in Image Studio), or a way to load one. */
+function renderLogoColours() {
+  const host = byId('logoColours');
+  const colours = store.logoColours || [];
+  host.replaceChildren(
+    h('span', { class: 'muted small' }, colours.length ? 'From the logo' : 'Pick the brand colour straight from the client logo'),
+    ...colours.map(hex => h('button', { type: 'button', class: `logo-swatch${hex === store.seed ? ' active' : ''}`, style: `background:${hex}`, title: hex, 'aria-label': `Use ${hex} from the logo`, onclick: () => applySeed(hex) })),
+    h('button', { type: 'button', class: 'link-btn', onclick: () => byId('logoInput').click() }, colours.length ? 'Change logo' : 'Upload logo'));
+}
+
 export function initPalette() {
   bindColourPair('seedPicker', 'seedHex', applySeed);
+  const dropper = eyedropperButton(hex => applySeed(hex), 'Pick the brand colour from anywhere on screen');
+  if (dropper) byId('seedDropper').replaceWith(dropper);
+  renderLogoColours();
+  subscribe(renderLogoColours);
   byId('resetBtn').addEventListener('click', () => applySeed(DEFAULT_SEED));
   byId('copyAllBtn').addEventListener('click', () => guard(async () => {
     await copyText(store.palette.colors.map(c => `Primary ${c.name.replace('BrandPrimary', '')}: ${c.hex}`).join('\n'));

@@ -95,3 +95,30 @@
 .role-btn { height: 26px; padding: 0 8px; border-radius: 6px; border: 1px solid var(--b200); background: var(--b400); color: var(--b700); font-size: 11px; font-weight: 600; cursor: pointer; white-space: nowrap; }
 .role-btn.is-cut { background: none; color: var(--b500); border-style: dashed; }
 .num-field .hex-input { flex: none; height: 34px; }
+
+/* Eyedropper and logo colours */
+.eyedropper-btn svg { fill: currentColor; stroke: none; }
+.colour-picker .swatch-row[title] { grid-template-columns: auto repeat(9, minmax(0, 1fr)); align-items: center; }
+.swatch-label { padding-right: 4px; }
+
+/* Eraser: preview of what a click removes, and the confirm bar */
+.erase-preview { position: absolute; pointer-events: none; image-rendering: pixelated; animation: erase-pulse 1.1s ease-in-out infinite alternate; }
+@keyframes erase-pulse { from { opacity: .55; } to { opacity: 1; } }
+.erase-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 14px; padding: 10px 12px; border: 1px solid var(--b600); border-radius: 10px; background: var(--b100); font-size: 13px; }
+.erase-bar > span { flex: 1 1 auto; }
+
+/* Crop dialog */
+.crop-dialog { width: fit-content; min-width: 420px; max-width: 92vw; }
+.crop-area { position: relative; align-self: center; touch-action: none; user-select: none; }
+.crop-area img { display: block; }
+.crop-box { position: absolute; border: 2px solid #fff; box-shadow: 0 0 0 9999px rgba(0, 0, 0, .55); cursor: move; }
+.crop-box.is-circle { border-radius: 50%; }
+.crop-area { overflow: hidden; }
+.crop-handle { position: absolute; width: 14px; height: 14px; background: #fff; border: 2px solid var(--accent, #E90000); border-radius: 3px; }
+.crop-nw { left: -2px; top: -2px; cursor: nwse-resize; }
+.crop-ne { right: -2px; top: -2px; cursor: nesw-resize; }
+.crop-sw { left: -2px; bottom: -2px; cursor: nesw-resize; }
+.crop-se { right: -2px; bottom: -2px; cursor: nwse-resize; }
+.dialog-actions { align-items: center; }
+.dialog-actions .spacer { flex: 1; }
+.stage-host { flex-direction: column; }

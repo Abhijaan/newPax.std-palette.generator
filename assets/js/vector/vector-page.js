@@ -10,7 +10,7 @@ import { analyse, buildSvg, PRESETS } from './vectorize.js';
 import { prepareWork } from './trace-image.js';
 import { flattenSvg, toCleanSvg, toVectorDrawable } from '../studio/android-vector.js';
 
-const settings = { preset: 'logo', colours: 'auto', detail: PRESETS.logo.detail, corners: PRESETS.logo.corners, specks: PRESETS.logo.specks, removeBackground: 'auto', smoothEdges: true, shapes: true };
+const settings = { preset: 'logo', colours: 'auto', detail: PRESETS.logo.detail, corners: PRESETS.logo.corners, specks: PRESETS.logo.specks, removeBackground: 'auto', smoothEdges: true, shapes: true, removeShadows: true };
 const state = { source: null, work: null, analysis: null, result: null, edits: {}, view: 'compare', split: 50, outline: false, zoom: 1, ms: 0 };
 let onUseInStudio = () => {};
 
@@ -24,7 +24,7 @@ function run(from = 'trace') {
     const started = performance.now();
     if (from === 'work') state.work = prepareWork(state.source.image, settings.smoothEdges);
     if (from === 'work' || from === 'analyse') {
-      state.analysis = analyse(state.work, { colours: settings.colours, removeBackground: settings.removeBackground, scale: state.work.scale });
+      state.analysis = analyse(state.work, { colours: settings.colours, removeBackground: settings.removeBackground, scale: state.work.scale, removeShadows: settings.removeShadows });
       state.edits = {};
     }
     state.result = buildSvg(state.analysis, { detail: settings.detail, corners: settings.corners, specks: settings.specks, shapes: settings.shapes, scale: state.work.scale, edits: state.edits });
@@ -128,6 +128,7 @@ function renderControls() {
   });
   byId('vecSmooth').checked = settings.smoothEdges;
   byId('vecShapes').checked = settings.shapes;
+  byId('vecShadows').checked = settings.removeShadows;
 }
 
 function syncSliders() {
@@ -140,7 +141,7 @@ function syncSliders() {
 function renderColours(analysis) {
   const list = byId('vecColourList');
   if (!analysis) { list.replaceChildren(); return; }
-  list.replaceChildren(...[...analysis.colours].sort((a, b) => b.area - a.area).map(colour => {
+  list.replaceChildren(...[...analysis.colours].filter(c => c.area > 0).sort((a, b) => b.area - a.area).map(colour => {
     const isBackground = colour.index === analysis.background;
     const edit = state.edits[colour.index] || {};
     const hex = edit.hex || colour.hex;
@@ -186,6 +187,7 @@ export function initVector({ useInStudio }) {
   }
   byId('vecSmooth').addEventListener('change', event => { settings.smoothEdges = event.target.checked; run('work'); });
   byId('vecShapes').addEventListener('change', event => { settings.shapes = event.target.checked; run('trace'); });
+  byId('vecShadows').addEventListener('change', event => { settings.removeShadows = event.target.checked; run('analyse'); });
 
   for (const [id, v] of [['vecViewCompare', 'compare'], ['vecViewSvg', 'svg'], ['vecViewOriginal', 'original']]) byId(id).addEventListener('click', () => { state.view = v; render(); });
   byId('vecOutline').addEventListener('click', () => { state.outline = !state.outline; render(); });

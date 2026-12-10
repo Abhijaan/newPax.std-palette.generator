@@ -8,19 +8,20 @@
 import { byId, guard, h, toast } from '../core/dom.js';
 import { copyPng, downloadBlob, readDataUrl } from '../core/files.js';
 import { svgToPng } from '../core/snapshot.js';
-import { store, subscribe, shade } from '../core/store.js';
+import { store, subscribe, shade, update } from '../core/store.js';
 import { createZip } from '../core/zip.js';
 import { snapToCentre, clamp, canvasToArtwork } from './geometry.js';
 import { createHistory } from './history.js';
 import { OUTPUTS, SPLASH, IOS_CORNER, outputById, defaultSettings, artworkRect, pngWidth, isRasterMode, safeZoneBackground } from './outputs.js';
 import { roleFor } from './mono.js';
 import { prepareSource, listLayers, deleteLayer, toggleLayerHidden, cleanSvg } from './svg-source.js';
-import { artworkSize, rasterizeArtwork } from './artwork.js';
+import { artworkSize, rasterizeArtwork, erasedArtwork, prepareArtwork, defaultCrop } from './artwork.js';
 import { outputSvg, outputCanvas, outputPng, exportFiles, contextSvg, prepareMono } from './render.js';
-import { findBackgroundPoint } from './flood.js';
+import { findBackgroundPoint, eraseRegion } from './flood.js';
 import { VectorExportError } from './android-vector.js';
 import { traceImage } from '../vector/trace-image.js';
-import { PRESETS } from '../vector/vectorize.js';
+import { PRESETS, analyse } from '../vector/vectorize.js';
+import { eyedropperButton } from '../core/eyedropper.js';
 
 const STAGE_MAX = 440;
 const HEX = /^#[0-9a-f]{6}$/i;
@@ -31,13 +32,38 @@ const HEX = /^#[0-9a-f]{6}$/i;
 
 /** The editable document: what undo/redo restores. */
 const doc = { shared: null, brandOwn: null, settings: defaultSettings() };
-const ui = { active: 'splash', view: 'canvas', overlays: { safe: true, grid: false, mask: true }, zoom: 1, selected: null, hover: null, suggestion: null, eraser: false };
+const ui = { active: 'splash', view: 'canvas', overlays: { safe: true, grid: false, mask: true }, zoom: 1, selected: null, hover: null, suggestion: null, eraser: false, pendingErase: null };
 const history = createHistory();
 let renderToken = 0;
 
 const active = () => outputById(ui.active);
 const settingsOf = id => doc.settings[id];
-const artFor = id => (id === 'brand' ? doc.brandOwn ?? doc.shared : doc.shared);
+/** The uploaded artwork for an output, before eraser edits and crop. */
+const sourceArt = id => (id === 'brand' ? doc.brandOwn ?? doc.shared : doc.shared);
+/** Outputs with the eraser and crop tools. */
+const EDITABLE = new Set(['brand', 'splash']);
+/** The eraser works on pixels: always for the Brand icon, for the splash only with a PNG logo. */
+const canErase = output => EDITABLE.has(output.id) && Boolean(sourceArt(output.id)) && (output.id === 'brand' || sourceArt(output.id).kind === 'png');
+
+const prepared = new Map();
+const editsKey = id => { const s = settingsOf(id); return JSON.stringify([s.erase || [], s.tolerance, s.crop || null]); };
+/** Bake eraser edits and the crop into the artwork once per change (cached). */
+async function ensurePrepared(id) {
+  const source = sourceArt(id);
+  if (!EDITABLE.has(id) || !source) return;
+  const key = editsKey(id);
+  const hit = prepared.get(id);
+  if (hit && hit.source === source && hit.key === key) return;
+  const s = settingsOf(id);
+  const art = await prepareArtwork(source, { erase: canErase(outputById(id)) ? s.erase || [] : [], tolerance: s.tolerance, crop: s.crop });
+  prepared.set(id, { source, key, art });
+}
+/** The artwork an output draws: eraser edits and crop applied when ready. */
+const artFor = id => {
+  const hit = prepared.get(id);
+  return hit && hit.source === sourceArt(id) && hit.key === editsKey(id) ? hit.art : sourceArt(id);
+};
+const ensureAllPrepared = () => Promise.all([...EDITABLE].map(ensurePrepared));
 const hasLayers = output => Boolean(output.layers && artFor(output.id)?.kind === 'svg');
 const snapshot = () => ({ shared: doc.shared, brandOwn: doc.brandOwn, settings: doc.settings });
 
@@ -85,7 +111,11 @@ function setSharedLogo(art) {
   commit(() => {
     doc.shared = art;
     doc.settings.brand.erase = [];
+    doc.settings.splash.erase = [];
+    doc.settings.brand.crop = null;
+    doc.settings.splash.crop = null;
   });
+  guard(async () => update({ logoColours: await logoColours(art) }));
   toast(`Loaded ${art.name}. All outputs updated.`);
 }
 
@@ -136,27 +166,33 @@ async function renderStage() {
   const token = ++renderToken;
   const output = active();
   const settings = settingsOf(output.id);
-  const art = artFor(output.id);
   const host = byId('stageHost');
+  if (ui.pendingErase && ui.pendingErase.outputId !== output.id) ui.pendingErase = null;
 
   byId('stageTitle').textContent = ui.view === 'context' ? output.contextLabel : output.label;
   byId('stageSize').textContent = ui.view === 'context' ? 'Preview' : output.sizeLabel(settings);
-  byId('stageEmpty').hidden = Boolean(art);
-  byId('stageActions').hidden = !art;
+  byId('stageEmpty').hidden = Boolean(sourceArt(output.id));
+  byId('stageActions').hidden = !sourceArt(output.id);
   byId('viewToggle').hidden = !output.contextLabel;
   byId('viewContext').textContent = output.contextLabel || 'In context';
   setPressed('viewCanvas', ui.view === 'canvas');
   setPressed('viewContext', ui.view === 'context');
-  const raster = isRasterMode(output, art);
-  byId('stageHint').textContent = !art ? '' : ui.view === 'context'
+  const raster = isRasterMode(output, artFor(output.id));
+  const erasing = canErase(output) && ui.eraser;
+  byId('stageHint').textContent = !sourceArt(output.id) ? '' : ui.view === 'context'
     ? (output.id === 'brand' ? 'Fixed reference layout. Only the screen background changes.' : 'How it looks on the device.')
     : output.mono && !raster
       ? 'Click a shape to select · X switches Fill / Cut out · Delete removes · Drag to move'
+      : erasing
+      ? 'Click a part to select it for removal, then confirm. Ctrl+Z undoes.'
       : raster
-      ? (ui.eraser ? 'Click a flat area to erase it. Ctrl+Z undoes.' : 'Drag to move · Arrow keys nudge · Turn on the eraser to remove a background')
+      ? 'Drag to move · Arrow keys nudge · Turn on the eraser to remove a background'
       : 'Click a shape to select · Delete removes · Drag to move · Snaps to centre';
 
-  if (!art) { host.replaceChildren(); return; }
+  if (!sourceArt(output.id)) { host.replaceChildren(); return; }
+  await ensurePrepared(output.id);
+  if (token !== renderToken) return;
+  const art = artFor(output.id);
   await prepareMono(output, settings, art);
   if (token !== renderToken) return;
 
@@ -173,7 +209,7 @@ async function renderStage() {
   const safeBg = safeZoneBackground(output, settings);
   const transparent = output.mono || safeBg || !(output.forceBackground || settings.background);
   const lightChecker = output.mono && settings.monoColor === '#000000';
-  const frame = h('div', { class: `stage-frame${transparent ? (lightChecker ? ' checker-light' : ' checker') : ''}${raster && ui.eraser ? ' erasing' : ''}`, id: 'stageFrame', tabindex: '0', 'aria-label': `${output.label} canvas` });
+  const frame = h('div', { class: `stage-frame${transparent ? (lightChecker ? ' checker-light' : ' checker') : ''}${erasing ? ' erasing' : ''}`, id: 'stageFrame', tabindex: '0', 'aria-label': `${output.label} canvas` });
   frame.style.width = `${size.width}px`;
   frame.style.height = `${size.height}px`;
   frame.style.transform = `scale(${ui.zoom})`;
@@ -201,7 +237,17 @@ async function renderStage() {
   frame.append(h('div', { class: 'guide guide-v', id: 'guideV', hidden: true }), h('div', { class: 'guide guide-h', id: 'guideH', hidden: true }));
   frame.append(h('div', { class: 'box box-hover', id: 'boxHover', hidden: true }), h('div', { class: 'box box-selected', id: 'boxSelected', hidden: true }), h('div', { class: 'box box-suggest', id: 'boxSuggest', hidden: true }));
 
+  if (ui.pendingErase?.mask) {
+    const { w } = output.canvas(settings);
+    const { h: ch } = output.canvas(settings);
+    const r = artworkRect(output, settings, artworkSize(art));
+    const mask = ui.pendingErase.mask;
+    mask.className = 'erase-preview';
+    Object.assign(mask.style, { left: `${r.x / w * 100}%`, top: `${r.y / ch * 100}%`, width: `${r.w / w * 100}%`, height: `${r.h / ch * 100}%` });
+    frame.append(mask);
+  }
   host.replaceChildren(frame);
+  if (ui.pendingErase) host.append(eraseConfirmBar());
   bindFrame(frame, output);
   drawBoxes();
 }
@@ -286,7 +332,7 @@ function bindFrame(frame, output) {
       renderAll();
       return;
     }
-    if (isRasterMode(output, artFor(output.id)) && ui.eraser) { eraseAt(frame, output, event); return; }
+    if (canErase(output) && ui.eraser) { guard(() => eraseAt(frame, output, event)); return; }
     ui.selected = layerAt(done.target);
     ui.suggestion = null;
     renderInspector();
@@ -331,27 +377,93 @@ function moveArtworkLive(frame, output) {
   });
 }
 
-/** Magic eraser: store the click as a point on the artwork (0 to 1), so preview and export match. */
-function eraseAt(frame, output, event) {
+/**
+ * Magic eraser, step 1: find what a click would remove and highlight it.
+ * Points are stored as fractions of the uncropped artwork (u, v in 0 to 1),
+ * so preview and every export size match, whatever the crop.
+ */
+async function eraseAt(frame, output, event) {
   const settings = settingsOf(output.id);
   const fr = frame.getBoundingClientRect();
-  const { w } = output.canvas(settings);
-  const point = { x: (event.clientX - fr.left) / fr.width * w, y: (event.clientY - fr.top) / fr.height * w };
+  const { w, h: ch } = output.canvas(settings);
+  const point = { x: (event.clientX - fr.left) / fr.width * w, y: (event.clientY - fr.top) / fr.height * ch };
   const rect = artworkRect(output, settings, artworkSize(artFor(output.id)));
-  const { u, v } = canvasToArtwork(point, rect);
-  if (u < 0 || v < 0 || u > 1 || v > 1) { toast('Click on the artwork itself to erase.', 'error'); return; }
-  commit(() => { settings.erase = [...settings.erase, { u, v }]; });
+  let { u, v } = canvasToArtwork(point, rect);
+  if (u < 0 || v < 0 || u > 1 || v > 1) { toast('Click on the artwork itself.', 'error'); return; }
+  const crop = settings.crop;
+  if (crop) { u = crop.x + u * crop.w; v = crop.y + v * crop.h; }
+  ui.pendingErase = { outputId: output.id, u, v, all: false, tol: settings.tolerance };
+  await previewErase();
+}
+
+/** Step 2: draw the area the pending point would remove (red), cropped like the artwork. */
+async function previewErase() {
+  const pending = ui.pendingErase;
+  if (!pending) return;
+  const settings = settingsOf(pending.outputId);
+  const base = await erasedArtwork(sourceArt(pending.outputId), settings.erase || [], settings.tolerance);
+  const pixels = base.getContext('2d', { willReadFrequently: true }).getImageData(0, 0, base.width, base.height).data;
+  const region = eraseRegion(pixels, base.width, base.height, pending, settings.tolerance);
+  if (!region.length) { ui.pendingErase = null; toast('Nothing to remove there: that spot is already transparent.', 'error'); renderStage(); return; }
+  const full = document.createElement('canvas');
+  full.width = base.width;
+  full.height = base.height;
+  const fctx = full.getContext('2d');
+  const image = fctx.createImageData(base.width, base.height);
+  for (let i = 0; i < region.length; i += 1) image.data.set([233, 0, 0, 165], region[i] * 4);
+  fctx.putImageData(image, 0, 0);
+  let mask = full;
+  const crop = settings.crop;
+  if (crop) {
+    mask = document.createElement('canvas');
+    const sx = Math.round(crop.x * full.width);
+    const sy = Math.round(crop.y * full.height);
+    mask.width = Math.max(1, Math.round(crop.w * full.width));
+    mask.height = Math.max(1, Math.round(crop.h * full.height));
+    const ctx = mask.getContext('2d');
+    if (crop.shape === 'circle') { ctx.beginPath(); ctx.ellipse(mask.width / 2, mask.height / 2, mask.width / 2, mask.height / 2, 0, 0, Math.PI * 2); ctx.clip(); }
+    ctx.drawImage(full, sx, sy, mask.width, mask.height, 0, 0, mask.width, mask.height);
+  }
+  pending.mask = mask;
+  pending.count = region.length;
+  pending.share = region.length / (base.width * base.height);
+  renderStage();
+}
+
+/** Step 3: confirm (adds the point) or cancel. */
+function eraseConfirmBar() {
+  const pending = ui.pendingErase;
+  const all = h('input', { type: 'checkbox', checked: pending.all });
+  all.addEventListener('change', () => { pending.all = all.checked; guard(previewErase); });
+  return h('div', { class: 'erase-bar', role: 'group', 'aria-label': 'Confirm removal' },
+    h('span', {}, `Remove the red area? (${Math.max(0.1, (pending.share || 0) * 100).toFixed(1)}% of the image)`),
+    h('label', { class: 'toggle' }, all, h('span', {}, 'Same colour everywhere')),
+    h('button', { type: 'button', class: 'btn', onclick: cancelErase }, 'Cancel'),
+    h('button', { type: 'button', class: 'btn btn-accent', onclick: confirmErase }, 'Remove'));
+}
+
+function confirmErase() {
+  const pending = ui.pendingErase;
+  if (!pending) return;
+  ui.pendingErase = null;
+  const settings = settingsOf(pending.outputId);
+  commit(() => { settings.erase = [...(settings.erase || []), { u: pending.u, v: pending.v, tol: pending.tol, all: pending.all }]; });
+}
+
+function cancelErase() {
+  ui.pendingErase = null;
+  renderStage();
 }
 
 async function autoErase() {
   const output = active();
   const settings = settingsOf(output.id);
-  const raster = await rasterizeArtwork(artFor(output.id));
+  const raster = await erasedArtwork(sourceArt(output.id), settings.erase || [], settings.tolerance);
   const pixels = raster.getContext('2d', { willReadFrequently: true }).getImageData(0, 0, raster.width, raster.height).data;
   const point = findBackgroundPoint(pixels, raster.width, raster.height, settings.tolerance);
   if (!point) { toast('No large flat background found. Raise the tolerance or click it with the eraser.', 'error'); return; }
-  commit(() => { settings.erase = [...settings.erase, { u: point.x / (raster.width - 1), v: point.y / (raster.height - 1) }]; });
-  toast('Background erased. Check the edges before exporting.');
+  commit(() => { settings.erase = [...(settings.erase || []), { u: point.x / (raster.width - 1), v: point.y / (raster.height - 1) }]; });
+  toast('Background erased. Bits left over? Turn the eraser on and click them.');
 }
 
 /** Suggest the shape most likely to be a full-canvas background. The user confirms before anything is removed. */
@@ -430,7 +542,7 @@ function numberField(label, value, onChange, unit = '%') {
 
 function chips(options, current, onPick, label) {
   return h('div', { class: 'chips', role: 'group', 'aria-label': label }, ...options.map(([value, text]) => h('button', {
-    type: 'button', class: `chip${String(value) === String(current) ? ' active' : ''}`, 'aria-pressed': String(String(value) === String(current)), onclick: () => onPick(value)
+    type: 'button', 'data-value': value, class: `chip${String(value) === String(current) ? ' active' : ''}`, 'aria-pressed': String(String(value) === String(current)), onclick: () => onPick(value)
   }, text)));
 }
 
@@ -451,7 +563,10 @@ function colourPicker(label, value, onPick) {
       title: `${c.name.replace('BrandPrimary', 'Primary ')} ${c.hex}`, 'aria-label': `${c.name.replace('BrandPrimary', 'Primary ')} ${c.hex}`,
       onclick: () => onPick(c.hex)
     }))),
-    h('div', { class: 'hex-row' }, picker, hex));
+    (store.logoColours || []).length ? h('div', { class: 'swatch-row', title: 'Colours in the logo' },
+      h('span', { class: 'muted small swatch-label' }, 'Logo'),
+      ...store.logoColours.map(c => h('button', { type: 'button', class: `mini-swatch${c === value ? ' active' : ''}`, style: `background:${c}`, title: `From the logo ${c}`, 'aria-label': `From the logo ${c}`, onclick: () => onPick(c) }))) : null,
+    h('div', { class: 'hex-row' }, picker, hex, eyedropperButton(onPick)));
 }
 
 function toggle(label, checked, onChange) {
@@ -508,17 +623,26 @@ function renderInspector() {
       h('p', { class: 'muted' }, doc.brandOwn ? `Own file: ${doc.brandOwn.name}` : 'Uses the shared logo'),
       h('div', { class: 'btn-row' },
         h('button', { type: 'button', class: 'btn', onclick: () => byId('brandInput').click() }, 'Use own file'),
-        doc.brandOwn ? h('button', { type: 'button', class: 'btn', onclick: () => commit(() => { doc.brandOwn = null; settings.erase = []; }) }, 'Use shared logo') : null)));
+        doc.brandOwn ? h('button', { type: 'button', class: 'btn', onclick: () => commit(() => { doc.brandOwn = null; settings.erase = []; settings.crop = null; }) }, 'Use shared logo') : null)));
   }
 
-  if (isRasterMode(output, art)) {
-    parts.push(section('Magic eraser',
-      h('p', { class: 'muted' }, 'Removes connected pixels of a similar colour. Works on the PNG version of the artwork.'),
+  if (canErase(output)) {
+    if (!settings.erase) settings.erase = [];
+    if (settings.tolerance === undefined) settings.tolerance = 24;
+    parts.push(section('Remove background',
+      h('p', { class: 'muted' }, 'Auto-erase finds the background. For leftovers, turn the eraser on, click a part, check the red highlight, then confirm.'),
       h('div', { class: 'btn-row' },
-        h('button', { type: 'button', class: `btn${ui.eraser ? ' btn-on' : ''}`, 'aria-pressed': String(ui.eraser), onclick: () => { ui.eraser = !ui.eraser; renderAll(); } }, ui.eraser ? 'Eraser on' : 'Eraser off'),
+        h('button', { type: 'button', class: `btn${ui.eraser ? ' btn-on' : ''}`, 'aria-pressed': String(ui.eraser), onclick: () => { ui.eraser = !ui.eraser; ui.pendingErase = null; renderAll(); } }, ui.eraser ? 'Eraser on' : 'Eraser off'),
         h('button', { type: 'button', class: 'btn', onclick: () => guard(autoErase) }, 'Auto-erase background')),
       slider('Colour tolerance', settings.tolerance, { min: 0, max: 100, unit: '', onInput: v => setSetting('tolerance', v) }),
       settings.erase.length ? h('button', { type: 'button', class: 'link-btn', onclick: () => commit(() => { settings.erase = []; }) }, `Reset ${settings.erase.length} erase ${settings.erase.length === 1 ? 'edit' : 'edits'}`) : null));
+  }
+
+  if (EDITABLE.has(output.id)) {
+    const crop = settings.crop;
+    parts.push(section('Crop',
+      chips([['none', 'None'], ['square', 'Square'], ['circle', 'Circle'], ['rect', 'Free']], crop?.shape || 'none', chooseCrop, 'Crop shape'),
+      crop ? h('button', { type: 'button', class: 'btn', onclick: () => guard(() => openCropDialog(crop)) }, 'Adjust crop') : null));
   }
 
   if (output.layers && art.kind === 'png') {
@@ -651,6 +775,7 @@ function renderInspector() {
 
 async function exportActive() {
   const output = active();
+  await ensurePrepared(output.id);
   const files = await exportFiles(output, settingsOf(output.id), artFor(output.id));
   if (files.some(file => file.filename.includes('/'))) {
     // Files in folders (Android res/drawable-*) are delivered as one zip.
@@ -668,6 +793,7 @@ async function exportActive() {
 /** PNG of whatever the stage shows: the asset, or its in-context preview. */
 async function stagePng() {
   const output = active();
+  await ensurePrepared(output.id);
   const settings = settingsOf(output.id);
   const art = artFor(output.id);
   if (ui.view === 'context' && output.contextLabel) {
@@ -683,6 +809,7 @@ const stageFileName = () => `${ui.active}${ui.view === 'context' ? '-preview' : 
 /** Files for the Export kit: every output with its current settings, plus the welcome screen. */
 export async function studioKitEntries() {
   if (!doc.shared) return [];
+  await ensureAllPrepared();
   const entries = [];
   for (const output of OUTPUTS) {
     let settings = settingsOf(output.id);
@@ -740,6 +867,8 @@ function onKeyDown(event) {
   if (mod && event.key.toLowerCase() === 'y') { event.preventDefault(); redo(); return; }
   if ((event.key === 'Delete' || event.key === 'Backspace') && ui.selected) { event.preventDefault(); deleteSelected(); return; }
   if (event.key.toLowerCase() === 'x' && ui.selected && active().mono) { event.preventDefault(); toggleRole(ui.selected); return; }
+  if (ui.pendingErase && event.key === 'Enter') { event.preventDefault(); confirmErase(); return; }
+  if (event.key === 'Escape' && ui.pendingErase) { cancelErase(); return; }
   if (event.key === 'Escape') { ui.selected = null; ui.suggestion = null; ui.eraser = false; renderAll(); return; }
   const arrows = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
   if (arrows[event.key] && doc.shared && ui.view === 'canvas') {
@@ -767,7 +896,7 @@ export function initStudio() {
     event.target.value = '';
     if (!file) return;
     const art = await readArtwork(file);
-    commit(() => { doc.brandOwn = art; settingsOf('brand').erase = []; });
+    commit(() => { doc.brandOwn = art; settingsOf('brand').erase = []; settingsOf('brand').crop = null; });
     toast(`Brand icon now uses ${art.name}. Other outputs are unchanged.`);
   }));
 
@@ -840,4 +969,138 @@ export function useLogoSvg(svg, name) {
 /** Redraw when the Image Studio tab is opened (palette may have changed). */
 export function showStudio() {
   renderAll();
+}
+
+/* -------------------------------------------------------------------------- */
+/* Logo colours, crop                                                         */
+/* -------------------------------------------------------------------------- */
+
+/** Main colours of a logo (background left out), for one-click colour picking. */
+export async function logoColours(art) {
+  if (!art) return [];
+  // Full resolution (up to 1024 px): thin text colours vanish when the logo is shrunk first.
+  const raster = await rasterizeArtwork(art);
+  const { data, width, height } = raster.getContext('2d', { willReadFrequently: true }).getImageData(0, 0, raster.width, raster.height);
+  const analysis = analyse({ data, width, height }, { scale: 1 });
+  return analysis.colours
+    .filter(c => c.index !== analysis.background && c.area > 0.001)
+    .sort((a, b) => b.area - a.area)
+    .slice(0, 6)
+    .map(c => c.hex.toUpperCase());
+}
+
+function chooseCrop(shape) {
+  const output = active();
+  const settings = settingsOf(output.id);
+  if (shape === 'none') { if (settings.crop) commit(() => { settings.crop = null; }); return; }
+  const size = artworkSize(sourceArt(output.id));
+  const current = settings.crop;
+  // Square and circle share the same box, so switching between them keeps your framing.
+  const keep = current && current.shape !== 'rect' && shape !== 'rect';
+  guard(() => openCropDialog(keep ? { ...current, shape } : current && shape === 'rect' ? { ...current, shape } : defaultCrop(shape, size)));
+}
+
+/**
+ * Crop editor: the whole artwork with a box on top. Drag inside the box to
+ * move it, drag a corner to resize. Square and circle keep a 1:1 box.
+ */
+async function openCropDialog(start) {
+  const output = active();
+  const id = output.id;
+  const settings = settingsOf(id);
+  const source = sourceArt(id);
+  const size = artworkSize(source);
+  const base = canErase(output) ? await erasedArtwork(source, settings.erase || [], settings.tolerance) : await rasterizeArtwork(source);
+  const box = { ...start };
+  const locked = () => box.shape === 'square' || box.shape === 'circle';
+  const aspect = size.h / size.w; // fraction-width per fraction-height for a 1:1 box
+
+  const maxW = 520;
+  const maxH = 380;
+  const scale = Math.min(maxW / size.w, maxH / size.h);
+  const dw = Math.round(size.w * scale);
+  const dh = Math.round(size.h * scale);
+  const img = h('img', { src: base.toDataURL('image/png'), alt: '', draggable: false, style: `width:${dw}px;height:${dh}px` });
+  const frameEl = h('div', { class: 'crop-box' });
+  const handles = ['nw', 'ne', 'sw', 'se'].map(corner => h('span', { class: `crop-handle crop-${corner}`, 'data-corner': corner }));
+  frameEl.append(...handles);
+  const area = h('div', { class: 'crop-area checker', style: `width:${dw}px;height:${dh}px` }, img, frameEl);
+
+  const draw = () => {
+    frameEl.classList.toggle('is-circle', box.shape === 'circle');
+    Object.assign(frameEl.style, { left: `${box.x * dw}px`, top: `${box.y * dh}px`, width: `${box.w * dw}px`, height: `${box.h * dh}px` });
+  };
+  const shapeChips = chips([['square', 'Square'], ['circle', 'Circle'], ['rect', 'Free']], box.shape, value => {
+    box.shape = value;
+    if (locked()) {
+      // Make the box 1:1 around its centre.
+      const cx = box.x + box.w / 2;
+      const cy = box.y + box.h / 2;
+      let side = Math.min(box.w * size.w, box.h * size.h);
+      side = Math.min(side, 2 * cx * size.w, 2 * (1 - cx) * size.w, 2 * cy * size.h, 2 * (1 - cy) * size.h);
+      box.w = side / size.w;
+      box.h = side / size.h;
+      box.x = cx - box.w / 2;
+      box.y = cy - box.h / 2;
+    }
+    shapeChips.querySelectorAll('.chip').forEach(chip => chip.classList.toggle('active', chip.dataset.value === value));
+    draw();
+  }, 'Crop shape');
+
+  let drag = null;
+  area.addEventListener('pointerdown', event => {
+    const corner = event.target.dataset?.corner;
+    if (!corner && event.target !== frameEl) return;
+    event.preventDefault();
+    area.setPointerCapture(event.pointerId);
+    drag = { corner, sx: event.clientX, sy: event.clientY, start: { ...box } };
+  });
+  area.addEventListener('pointermove', event => {
+    if (!drag) return;
+    const dx = (event.clientX - drag.sx) / dw;
+    const dy = (event.clientY - drag.sy) / dh;
+    const s = drag.start;
+    if (!drag.corner) {
+      box.x = clamp(s.x + dx, 0, 1 - s.w);
+      box.y = clamp(s.y + dy, 0, 1 - s.h);
+    } else {
+      const left = drag.corner.includes('w');
+      const top = drag.corner.includes('n');
+      const ax = left ? s.x + s.w : s.x; // anchor: the opposite corner
+      const ay = top ? s.y + s.h : s.y;
+      let px = clamp((left ? s.x : s.x + s.w) + dx, 0, 1);
+      let py = clamp((top ? s.y : s.y + s.h) + dy, 0, 1);
+      let w = Math.max(0.02, Math.abs(px - ax));
+      let hh = Math.max(0.02, Math.abs(py - ay));
+      if (locked()) {
+        const room = Math.min(left ? ax : 1 - ax, (top ? ay : 1 - ay) * aspect);
+        const side = Math.min(Math.max(w, hh * aspect), room);
+        w = side;
+        hh = side / aspect;
+      }
+      box.w = w;
+      box.h = hh;
+      box.x = left ? ax - w : ax;
+      box.y = top ? ay - hh : ay;
+    }
+    draw();
+  });
+  const end = () => { drag = null; };
+  area.addEventListener('pointerup', end);
+  area.addEventListener('pointercancel', end);
+
+  const dialog = h('dialog', { class: 'dialog crop-dialog', 'aria-label': 'Crop' },
+    h('h3', {}, 'Crop'),
+    h('p', { class: 'muted small' }, 'Drag the box to move it. Drag a corner to resize.'),
+    shapeChips,
+    area,
+    h('div', { class: 'btn-row dialog-actions' },
+      h('button', { type: 'button', class: 'btn', onclick: () => { Object.assign(box, defaultCrop(box.shape, size)); draw(); } }, 'Reset'),
+      h('span', { class: 'spacer' }),
+      h('button', { type: 'button', class: 'btn', onclick: () => dialog.close() }, 'Cancel'),
+      h('button', { type: 'button', class: 'btn btn-accent', onclick: () => { dialog.close(); commit(() => { settings.crop = { ...box }; }); } }, 'Apply crop')));
+  dialog.addEventListener('close', () => dialog.remove());
+  document.body.append(dialog);
+  draw();
+  dialog.showModal();
 }

@@ -74,6 +74,7 @@ export function flattenSvg(markup) {
   const [, , width, height] = (root.getAttribute('viewBox') || `0 0 ${root.getAttribute('width')} ${root.getAttribute('height')}`).split(/[\s,]+/).map(Number);
   const items = [];
   const warnings = new Set();
+  let clipPath = null;
   const byId = id => doc.getElementById(id);
 
   const paintOf = (value, opacity) => {
@@ -105,7 +106,14 @@ export function flattenSvg(markup) {
     if (tag === 'svg' && node !== root) m = multiply(m, viewBoxMatrix(node));
 
     const clip = node.getAttribute('clip-path');
-    if (clip && !clip.includes('studio-canvas-clip')) warnings.add('Clipping was removed: Android vectors may show hidden parts.');
+    if (clip && clip.includes('studio-crop-clip')) {
+      // The studio crop: kept as one clip around the whole drawing (Android supports <clip-path>).
+      const shape = byId('studio-crop-clip')?.firstElementChild;
+      if (shape && !clipPath) {
+        const d = shapeToPath(shape.localName.toLowerCase(), Object.fromEntries([...shape.attributes].map(a => [a.name, a.value])));
+        if (d) clipPath = serialize(transformCommands(toAbsoluteCubic(d), m));
+      }
+    } else if (clip && !clip.includes('studio-canvas-clip')) warnings.add('Clipping was removed: Android vectors may show hidden parts.');
     if (node.getAttribute('mask')) warnings.add('Masks are not supported by Android vectors.');
 
     if (tag === 'use') {
@@ -139,13 +147,13 @@ export function flattenSvg(markup) {
     throw new VectorExportError('This logo is a PNG, and Android vectors cannot contain images. Click "Convert logo to vector" in the panel (or use PNG to SVG), then export again.');
   }
   if (!items.length) throw new VectorExportError('Nothing left to export: every shape is hidden or unsupported.');
-  return { width, height, items, warnings: [...warnings] };
+  return { width, height, items, clip: clipPath, warnings: [...warnings] };
 }
 
 const round = n => Math.round(n * 1000) / 1000;
 
 /** A clean SVG made only of <path> elements. */
-export function toCleanSvg({ width, height, items }, outWidth = width, outHeight = height) {
+export function toCleanSvg({ width, height, items, clip }, outWidth = width, outHeight = height) {
   const paths = items.map(item => {
     const a = [`d="${item.d}"`];
     a.push(item.fill ? `fill="${item.fill.hex}"` : 'fill="none"');
@@ -159,7 +167,10 @@ export function toCleanSvg({ width, height, items }, outWidth = width, outHeight
     }
     return `  <path ${a.join(' ')}/>`;
   });
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="${round(outWidth)}" height="${round(outHeight)}" viewBox="0 0 ${round(width)} ${round(height)}">\n${paths.join('\n')}\n</svg>\n`;
+  const body = clip
+    ? `  <defs><clipPath id="crop"><path d="${clip}"/></clipPath></defs>\n  <g clip-path="url(#crop)">\n${paths.map(p => `  ${p}`).join('\n')}\n  </g>`
+    : paths.join('\n');
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${round(outWidth)}" height="${round(outHeight)}" viewBox="0 0 ${round(width)} ${round(height)}">\n${body}\n</svg>\n`;
 }
 
 /**
@@ -167,7 +178,7 @@ export function toCleanSvg({ width, height, items }, outWidth = width, outHeight
  * @param {object} flat Result of flattenSvg.
  * @param {number} widthDp Size in dp (the viewport stays the canvas size).
  */
-export function toVectorDrawable({ width, height, items }, widthDp = width, heightDp = height) {
+export function toVectorDrawable({ width, height, items, clip }, widthDp = width, heightDp = height) {
   const caps = { butt: 'butt', round: 'round', square: 'square' };
   const joins = { miter: 'miter', round: 'round', bevel: 'bevel' };
   const paths = items.map(item => {
@@ -191,7 +202,7 @@ export function toVectorDrawable({ width, height, items }, widthDp = width, heig
     android:height="${round(heightDp)}dp"
     android:viewportWidth="${round(width)}"
     android:viewportHeight="${round(height)}">
-${paths.join('\n')}
+${clip ? `    <group>\n        <clip-path android:pathData="${clip}" />\n${paths.map(p => `    ${p.replace(/\n/g, '\n    ')}`).join('\n')}\n    </group>` : paths.join('\n')}
 </vector>
 `;
 }

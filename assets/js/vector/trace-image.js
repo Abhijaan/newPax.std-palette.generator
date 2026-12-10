@@ -35,7 +35,7 @@ export function prepareWork(image, smoothEdges = true) {
 /** Full pipeline with one settings object (as used by the page). */
 export function traceImage(image, settings) {
   const work = prepareWork(image, settings.smoothEdges !== false);
-  const analysis = analyse(work, { colours: settings.colours, removeBackground: settings.removeBackground, scale: work.scale });
+  const analysis = analyse(work, { colours: settings.colours, removeBackground: settings.removeBackground, scale: work.scale, removeShadows: settings.removeShadows !== false });
   const result = buildSvg(analysis, { ...settings, scale: work.scale, edits: settings.edits || {} });
   return { work, analysis, result };
 }

@@ -137,7 +137,7 @@ export async function outputCanvas(output, settings, art, pixelWidth) {
   const width = Math.round(pixelWidth);
   const height = Math.round(h * pixelWidth / w);
   if (isRasterMode(output, art)) {
-    let artCanvas = await erasedArtwork(art, settings.erase, settings.tolerance);
+    let artCanvas = await erasedArtwork(art, art.baked ? [] : settings.erase, settings.tolerance);
     if (output.mono) artCanvas = monoCanvas(artCanvas, settings);
     const rect = artworkRect(output, settings, artworkSize(art), width);
     return composeRaster({ width, height, artCanvas, rect, background: backgroundOf(output, settings), radius: cornerRadius(output, settings, width) });

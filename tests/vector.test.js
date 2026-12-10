@@ -137,3 +137,58 @@ test('clusters split values that are far apart', () => {
   const groups = clusters([1, 1.3, 5, 5.2, 9].map(value => ({ value })), 0.5);
   assert.equal(groups.length, 3);
 });
+
+/* ---------- blurry logos and drop shadows ---------- */
+import { edgeWidth, flatSamples } from '../assets/js/vector/quantize.js';
+import { dissolveThinParts, findShadowPixels } from '../assets/js/vector/vectorize.js';
+
+function rgbaFrom(width, height, colourAt) {
+  const data = new Uint8ClampedArray(width * height * 4);
+  for (let y = 0; y < height; y += 1) for (let x = 0; x < width; x += 1) {
+    const [r, g, b] = colourAt(x, y);
+    data.set([r, g, b, 255], (y * width + x) * 4);
+  }
+  return data;
+}
+
+test('edgeWidth: wider for a soft edge than a hard one', () => {
+  const ramp = w => rgbaFrom(60, 60, x => { const t = Math.min(1, Math.max(0, (x - 30) / w + 0.5)); const v = Math.round(255 * (1 - t)); return [v, v, v]; });
+  const hard = edgeWidth(ramp(1), 60, 60);
+  const soft = edgeWidth(ramp(8), 60, 60);
+  assert.ok(soft > hard, `${soft} > ${hard}`);
+});
+
+test('flatSamples: a small logo colour still gets votes next to a huge background', () => {
+  const data = rgbaFrom(200, 200, (x, y) => (x > 90 && x < 110 && y > 90 && y < 110 ? [250, 210, 0] : [255, 255, 255]));
+  const samples = flatSamples(data, 200, 200);
+  const yellow = samples.filter(s => s[2] < 50).length;
+  assert.ok(yellow / samples.length > 0.05, `yellow share ${yellow / samples.length}`);
+});
+
+test('dissolveThinParts: a 1 px halo dissolves, a thick block of the same colour stays', () => {
+  const width = 40;
+  const height = 20;
+  // 0 = white, 1 = dark, 2 = mid grey. Ring of grey around a dark square, plus a thick grey block.
+  const labels = new Int16Array(width * height);
+  for (let y = 4; y < 12; y += 1) for (let x = 4; x < 12; x += 1) labels[y * width + x] = (x === 4 || x === 11 || y === 4 || y === 11) ? 2 : 1;
+  for (let y = 4; y < 14; y += 1) for (let x = 24; x < 34; x += 1) labels[y * width + x] = 2;
+  const palette = [[255, 255, 255], [40, 40, 40], [150, 150, 150]];
+  const pixels = new Uint8ClampedArray(width * height * 4);
+  labels.forEach((l, i) => pixels.set([...palette[l], 255], i * 4));
+  dissolveThinParts(pixels, labels, palette, width, height, 2, 1.6);
+  assert.equal(labels[4 * width + 4] === 2, false, 'ring dissolved');
+  assert.equal(labels[8 * width + 28], 2, 'block kept');
+});
+
+test('findShadowPixels: an offset grey copy is a shadow, grey text beside it is not', () => {
+  const width = 80;
+  const height = 40;
+  const labels = new Int16Array(width * height); // 0 background
+  const palette = [[255, 255, 255], [250, 210, 0], [150, 150, 150]];
+  for (let y = 8; y < 24; y += 1) for (let x = 8; x < 24; x += 1) labels[y * width + x] = 1; // yellow square
+  for (let y = 12; y < 28; y += 1) for (let x = 12; x < 28; x += 1) if (!labels[y * width + x]) labels[y * width + x] = 2; // its shadow
+  for (let y = 10; y < 30; y += 1) for (let x = 50; x < 54; x += 1) labels[y * width + x] = 2; // grey text stroke
+  const shadow = new Set(findShadowPixels(labels, palette, width, height, 0, 1, 2));
+  assert.ok(shadow.has(26 * width + 26), 'shadow found');
+  assert.equal(shadow.has(20 * width + 51), false, 'text kept');
+});

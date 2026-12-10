@@ -4,7 +4,7 @@
  */
 import { placedSvg, cleanSvg, sourceViewBox } from './svg-source.js';
 import { svgToCanvas } from '../core/snapshot.js';
-import { floodErase } from './flood.js';
+import { eraseRegion } from './flood.js';
 
 const XMLNS = 'http://www.w3.org/2000/svg';
 const RASTER_MAX_SIDE = 1024;
@@ -101,7 +101,10 @@ export async function erasedArtwork(art, points, tolerance) {
   ctx.drawImage(base, 0, 0);
   if (points.length) {
     const image = ctx.getImageData(0, 0, canvas.width, canvas.height);
-    for (const p of points) floodErase(image.data, canvas.width, canvas.height, p.u * (canvas.width - 1), p.v * (canvas.height - 1), tolerance);
+    for (const p of points) {
+      const region = eraseRegion(image.data, canvas.width, canvas.height, p, tolerance);
+      for (let i = 0; i < region.length; i += 1) image.data[region[i] * 4 + 3] = 0;
+    }
     ctx.putImageData(image, 0, 0);
   }
   return canvas;
@@ -128,4 +131,64 @@ export function composeRaster({ width, height, artCanvas, rect, background, radi
   }
   ctx.drawImage(artCanvas, rect.x, rect.y, rect.w, rect.h);
   return canvas;
+}
+
+/* ------------------------------------------------------------------ crop + erase */
+
+export const CROP_SHAPES = ['none', 'square', 'circle', 'rect'];
+
+/** Default crop box (fractions of the artwork) for a shape: the largest centred square, or the whole artwork. */
+export function defaultCrop(shape, size) {
+  if (shape === 'square' || shape === 'circle') {
+    const side = Math.min(size.w, size.h);
+    return { shape, x: (size.w - side) / 2 / size.w, y: (size.h - side) / 2 / size.h, w: side / size.w, h: side / size.h };
+  }
+  return { shape, x: 0, y: 0, w: 1, h: 1 };
+}
+
+const hasCrop = crop => Boolean(crop && crop.shape && crop.shape !== 'none' && crop.w > 0 && crop.h > 0);
+
+/**
+ * The artwork with eraser edits and the crop baked in, so every output path
+ * (preview, PNG, SVG, Android vector) sees the same thing.
+ * PNG: erased and cropped pixels (a circle crop leaves transparent corners).
+ * SVG: the original shapes, with a clip path and a viewBox on the crop box.
+ * Returns the original object when there is nothing to apply.
+ */
+export async function prepareArtwork(art, { erase = [], tolerance = 24, crop = null } = {}) {
+  const cropping = hasCrop(crop);
+  if (!art || (!cropping && !erase.length)) return art;
+  if (art.kind === 'svg' && !erase.length) {
+    const [vx, vy, vw, vh] = sourceViewBox(art.text);
+    const x = vx + crop.x * vw;
+    const y = vy + crop.y * vh;
+    const w = crop.w * vw;
+    const h = crop.h * vh;
+    const shape = crop.shape === 'circle'
+      ? `<ellipse cx="${x + w / 2}" cy="${y + h / 2}" rx="${w / 2}" ry="${h / 2}"/>`
+      : `<rect x="${x}" y="${y}" width="${w}" height="${h}"/>`;
+    // Keep the original root (and its data-nid shape ids) as a nested <svg> on its own viewBox.
+    const inner = art.text.replace(/<\?xml[^>]*>/, '').replace(/<svg\b([^>]*)>/, (match, attrs) => {
+      const kept = attrs.replace(/\s(x|y|width|height|preserveAspectRatio)="[^"]*"/g, '');
+      return `<svg${kept} x="${vx}" y="${vy}" width="${vw}" height="${vh}">`;
+    });
+    const text = `<svg xmlns="${XMLNS}" viewBox="${x} ${y} ${w} ${h}" width="${w}" height="${h}"><defs><clipPath id="studio-crop-clip">${shape}</clipPath></defs><g clip-path="url(#studio-crop-clip)">${inner}</g></svg>`;
+    return { ...art, text, baked: true };
+  }
+  const source = await erasedArtwork(art, erase, tolerance);
+  const sx = cropping ? Math.round(crop.x * source.width) : 0;
+  const sy = cropping ? Math.round(crop.y * source.height) : 0;
+  const sw = cropping ? Math.max(1, Math.round(crop.w * source.width)) : source.width;
+  const sh = cropping ? Math.max(1, Math.round(crop.h * source.height)) : source.height;
+  const canvas = document.createElement('canvas');
+  canvas.width = sw;
+  canvas.height = sh;
+  const ctx = canvas.getContext('2d');
+  if (cropping && crop.shape === 'circle') {
+    ctx.beginPath();
+    ctx.ellipse(sw / 2, sh / 2, sw / 2, sh / 2, 0, 0, Math.PI * 2);
+    ctx.clip();
+  }
+  ctx.drawImage(source, sx, sy, sw, sh, 0, 0, sw, sh);
+  return { ...art, dataUrl: canvas.toDataURL('image/png'), width: sw, height: sh, baked: true };
 }
